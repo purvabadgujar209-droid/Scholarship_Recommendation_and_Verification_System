@@ -1,6 +1,6 @@
 
-import { Sparkles, ShieldCheck, Bell, ArrowRight } from "lucide-react";
-
+import { Sparkles, ShieldCheck, Bell } from "lucide-react";
+import "./Features.css";
 const features = [
   {
     icon: <Sparkles />,
@@ -31,7 +31,9 @@ function Features() {
 
       <div className="section-heading">
         <span>WHY SCHOLARSPOT</span>
+
         <h2>One place. Every opportunity.</h2>
+
         <p>
           We make scholarship discovery understandable,
           personal, and actionable.
@@ -50,10 +52,6 @@ function Features() {
             <h3>{feature.title}</h3>
 
             <p>{feature.description}</p>
-
-            <a href="/scholarships">
-              Learn more <ArrowRight size={17} />
-            </a>
 
           </div>
         ))}

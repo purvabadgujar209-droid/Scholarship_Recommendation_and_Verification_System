@@ -1,5 +1,6 @@
 
 import { NavLink, useNavigate } from "react-router-dom";
+
 import {
   LayoutDashboard,
   GraduationCap,
@@ -8,6 +9,7 @@ import {
   Settings,
   LogOut,
   BarChart3,
+  X,
 } from "lucide-react";
 
 import "./AdminSidebar.css";
@@ -46,9 +48,9 @@ function AdminSidebar({ isOpen, closeSidebar }) {
       icon: Settings,
     },
     {
-    title: "Reports & Analytics",
-    path: "/admin/reports",
-    icon: BarChart3,
+      title: "Reports & Analytics",
+      path: "/admin/reports",
+      icon: BarChart3,
     },
   ];
 
@@ -62,7 +64,9 @@ function AdminSidebar({ isOpen, closeSidebar }) {
       )}
 
       <aside
-        className={`admin-sidebar ${isOpen ? "admin-sidebar-open" : ""}`}
+        className={`admin-sidebar ${
+          isOpen ? "admin-sidebar-open" : ""
+        }`}
       >
         <div className="admin-sidebar-header">
           <h2>ScholarSpot</h2>
@@ -89,7 +93,9 @@ function AdminSidebar({ isOpen, closeSidebar }) {
                 to={item.path}
                 end
                 className={({ isActive }) =>
-                  `admin-sidebar-link ${isActive ? "active" : ""}`
+                  `admin-sidebar-link ${
+                    isActive ? "active" : ""
+                  }`
                 }
                 onClick={closeSidebar}
               >

@@ -1,0 +1,464 @@
+
+.admin-reports-page {
+  width: 100%;
+  max-width: 1500px;
+  margin: 0 auto;
+  color: #26364a;
+}
+
+.admin-reports-heading {
+  margin-bottom: 26px;
+}
+
+.admin-reports-heading h1 {
+  margin: 0 0 8px;
+  font-size: 28px;
+  color: #26364a;
+}
+
+.admin-reports-heading p {
+  margin: 0;
+  color: #7b8794;
+  font-size: 14px;
+}
+
+/* Statistics */
+
+.reports-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 22px;
+}
+
+.reports-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  min-width: 0;
+  padding: 21px;
+  background: #fff;
+  border: 1px solid #e9edf3;
+  border-radius: 12px;
+}
+
+.reports-stat-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 10px;
+}
+
+.reports-stat-icon.blue {
+  color: #2874b8;
+  background: #e8f2ff;
+}
+
+.reports-stat-icon.green {
+  color: #24965d;
+  background: #e4f7ed;
+}
+
+.reports-stat-icon.orange {
+  color: #d58b26;
+  background: #fff3df;
+}
+
+.reports-stat-icon.purple {
+  color: #8055c7;
+  background: #f0eaff;
+}
+
+.reports-stat-card p {
+  margin: 0 0 7px;
+  color: #788494;
+  font-size: 12px;
+}
+
+.reports-stat-card h2 {
+  margin: 0;
+  color: #26364a;
+  font-size: 24px;
+}
+
+/* Main Grid */
+
+.reports-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.reports-card {
+  min-width: 0;
+  padding: 22px;
+  background: #fff;
+  border: 1px solid #e9edf3;
+  border-radius: 12px;
+}
+
+.reports-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 25px;
+}
+
+.reports-card-heading h2 {
+  margin: 0 0 6px;
+  color: #26364a;
+  font-size: 17px;
+}
+
+.reports-card-heading p {
+  margin: 0;
+  color: #929baa;
+  font-size: 12px;
+}
+
+.reports-card-heading > svg {
+  color: #657b98;
+  flex-shrink: 0;
+}
+
+/* Monthly Bar Chart */
+
+.reports-bar-chart {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-around;
+  gap: 15px;
+  height: 220px;
+  padding: 15px 5px 0;
+  border-bottom: 1px solid #e9edf3;
+}
+
+.reports-bar-column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  gap: 8px;
+}
+
+.reports-bar-value {
+  color: #65758a;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.reports-bar-track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  max-width: 45px;
+  height: 155px;
+  border-radius: 7px 7px 0 0;
+  background: #f0f3f8;
+  overflow: hidden;
+}
+
+.reports-bar-fill {
+  width: 100%;
+  min-height: 0;
+  border-radius: 7px 7px 0 0;
+  background: #648bd0;
+  transition: height 0.3s ease;
+}
+
+.reports-bar-label {
+  color: #7b8794;
+  font-size: 11px;
+}
+
+/* Application Status */
+
+.reports-status-list {
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+}
+
+.reports-status-item,
+.reports-status-item > div {
+  display: flex;
+  align-items: center;
+}
+
+.reports-status-item {
+  justify-content: space-between;
+  gap: 10px;
+  color: #65758a;
+  font-size: 13px;
+}
+
+.reports-status-item > div {
+  gap: 10px;
+}
+
+.reports-status-item strong {
+  color: #26364a;
+}
+
+.reports-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.approved-dot {
+  background: #24965d;
+}
+
+.pending-dot {
+  background: #e39735;
+}
+
+.rejected-dot {
+  background: #d65b5b;
+}
+
+.reports-status-bar {
+  display: flex;
+  width: 100%;
+  height: 12px;
+  margin-top: 27px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #f0f1f5;
+}
+
+.reports-status-approved {
+  background: #24965d;
+}
+
+.reports-status-pending {
+  background: #e39735;
+}
+
+.reports-status-rejected {
+  background: #d65b5b;
+}
+
+.reports-chart-note {
+  margin: 13px 0 0;
+  color: #929baa;
+  font-size: 11px;
+}
+
+/* Scholarship Categories */
+
+.reports-category-list {
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+}
+
+.reports-category-item {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.reports-category-info {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: #65758a;
+  font-size: 13px;
+}
+
+.reports-category-info strong {
+  color: #26364a;
+}
+
+.reports-category-track {
+  height: 9px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #edf0f5;
+}
+
+.reports-category-fill {
+  height: 100%;
+  border-radius: 20px;
+  background: #648bd0;
+}
+
+/* Top Scholarships */
+
+.reports-top-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.reports-top-item {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 0;
+  border-bottom: 1px solid #eef1f5;
+}
+
+.reports-rank {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: #eef3fc;
+  color: #4d76b5;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.reports-top-name {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.reports-top-name strong {
+  color: #35465a;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.reports-top-name span {
+  color: #929baa;
+  font-size: 11px;
+}
+
+.reports-empty {
+  padding: 20px 0;
+  color: #929baa;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Platform Overview */
+
+.reports-platform-card {
+  margin-bottom: 20px;
+}
+
+.reports-platform-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+}
+
+.reports-platform-grid > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 17px;
+  border: 1px solid #eef1f5;
+  border-radius: 9px;
+}
+
+.reports-platform-grid svg {
+  color: #648bd0;
+}
+
+.reports-platform-grid span {
+  color: #7b8794;
+  font-size: 12px;
+}
+
+.reports-platform-grid strong {
+  color: #26364a;
+  font-size: 22px;
+}
+
+/* Export Reports */
+
+.reports-export-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.reports-export-list > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 0;
+  border-top: 1px solid #eef1f5;
+}
+
+.reports-export-list > div > svg {
+  color: #648bd0;
+  flex-shrink: 0;
+}
+
+.reports-export-list span {
+  flex: 1;
+  color: #526174;
+  font-size: 13px;
+}
+
+.reports-export-list button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 12px;
+  border: 1px solid #dce5f3;
+  border-radius: 7px;
+  background: #f4f7fc;
+  color: #416da9;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.reports-export-list button:hover {
+  background: #e9f0fb;
+}
+
+/* Responsive */
+
+@media (max-width: 1100px) {
+  .reports-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .reports-main-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 650px) {
+  .admin-reports-heading h1 {
+    font-size: 23px;
+  }
+
+  .reports-stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .reports-card {
+    padding: 17px;
+  }
+
+  .reports-platform-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .reports-export-list > div {
+    flex-wrap: wrap;
+  }
+
+  .reports-export-list span {
+    min-width: 120px;
+  }
+}

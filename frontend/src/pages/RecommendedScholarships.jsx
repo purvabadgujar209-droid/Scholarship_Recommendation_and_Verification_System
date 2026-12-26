@@ -1,5 +1,5 @@
 
-import React from "react";
+
 import "./RecommendedScholarships.css";
 
 const scholarships = [

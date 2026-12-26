@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 
 import {
@@ -29,6 +28,15 @@ function readStorage(key) {
   }
 }
 
+// Read dashboard data from localStorage
+function getDashboardData() {
+  return {
+    scholarships: readStorage(STORAGE_KEYS.scholarships),
+    students: readStorage(STORAGE_KEYS.students),
+    applications: readStorage(STORAGE_KEYS.applications),
+  };
+}
+
 function getAmount(value) {
   if (typeof value === "number") return value;
 
@@ -45,26 +53,14 @@ function formatCurrency(amount) {
 }
 
 function AdminDashboard() {
-  const [dashboardData, setDashboardData] = useState({
-    scholarships: [],
-    students: [],
-    applications: [],
-  });
+  const [dashboardData, setDashboardData] = useState(
+    getDashboardData
+  );
 
-  const loadDashboardData = () => {
-    setDashboardData({
-      scholarships: readStorage(STORAGE_KEYS.scholarships),
-      students: readStorage(STORAGE_KEYS.students),
-      applications: readStorage(STORAGE_KEYS.applications),
-    });
-  };
-
+  // Listen for browser storage changes
   useEffect(() => {
-    loadDashboardData();
-
-    // Update dashboard when browser storage changes.
     const handleStorageChange = () => {
-      loadDashboardData();
+      setDashboardData(getDashboardData());
     };
 
     window.addEventListener("storage", handleStorageChange);

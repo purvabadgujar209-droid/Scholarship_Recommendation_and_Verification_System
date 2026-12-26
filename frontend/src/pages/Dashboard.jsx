@@ -12,12 +12,11 @@ import {
   Search
 } from "lucide-react";
 
-import { useState } from "react";
 import "./Dashboard.css";
 
 function Dashboard() {
   const navigate = useNavigate();
-  const [search, setSearch] = useState("");
+  const search = "";
 
   const scholarships = [
     {

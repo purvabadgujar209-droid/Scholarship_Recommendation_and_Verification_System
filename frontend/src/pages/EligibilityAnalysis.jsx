@@ -1,5 +1,5 @@
 
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -294,7 +294,7 @@ function evaluateCriterion(criterion) {
     };
   }
 
-  let passed = false;
+  let passed;
 
   switch (criterion.operator) {
     case "min":

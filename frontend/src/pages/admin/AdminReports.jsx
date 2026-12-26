@@ -29,25 +29,22 @@ function readData(key) {
   }
 }
 
-function AdminReports() {
-  const [data, setData] = useState({
-    scholarships: [],
-    students: [],
-    applications: [],
-  });
-
-  const loadData = () => {
-    setData({
-      scholarships: readData(KEYS.scholarships),
-      students: readData(KEYS.students),
-      applications: readData(KEYS.applications),
-    });
+function getReportData() {
+  return {
+    scholarships: readData(KEYS.scholarships),
+    students: readData(KEYS.students),
+    applications: readData(KEYS.applications),
   };
+}
+
+function AdminReports() {
+  const [data, setData] = useState(getReportData);
 
   useEffect(() => {
-    loadData();
+    const handleStorage = () => {
+      setData(getReportData());
+    };
 
-    const handleStorage = () => loadData();
     window.addEventListener("storage", handleStorage);
 
     return () => window.removeEventListener("storage", handleStorage);

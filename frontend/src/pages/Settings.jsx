@@ -9,6 +9,7 @@ import {
   X
 } from "lucide-react";
 
+import api from "../api/axios";
 import "./Settings.css";
 
 function Settings() {
@@ -16,6 +17,7 @@ function Settings() {
 
   const [activeTab, setActiveTab] = useState("profile");
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -27,27 +29,62 @@ function Settings() {
     setMessage("");
   };
 
-  const confirmLogout = () => {
-    setShowLogoutModal(false);
-    navigate("/login");
+  // LOGOUT
+  const confirmLogout = async () => {
+    if (loggingOut) return;
+
+    setLoggingOut(true);
+
+    const refreshToken =
+      localStorage.getItem("refresh") ||
+      sessionStorage.getItem("refresh");
+
+    try {
+      if (refreshToken) {
+        await api.post("auth/logout/", {
+          refresh: refreshToken
+        });
+      }
+    } catch (error) {
+      console.error("Backend logout request failed:", error);
+    } finally {
+      // Clear local authentication data
+      localStorage.removeItem("access");
+      localStorage.removeItem("refresh");
+      localStorage.removeItem("user");
+
+      sessionStorage.removeItem("access");
+      sessionStorage.removeItem("refresh");
+      sessionStorage.removeItem("user");
+
+      setShowLogoutModal(false);
+      setLoggingOut(false);
+
+      navigate("/login", { replace: true });
+    }
   };
 
+  // CHANGE PASSWORD
   const handlePasswordSubmit = (e) => {
     e.preventDefault();
     setMessage("");
 
     if (newPassword.length < 8) {
-      setMessage("New password must contain at least 8 characters.");
+      setMessage(
+        "New password must contain at least 8 characters."
+      );
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setMessage("New password and confirm password do not match.");
+      setMessage(
+        "New password and confirm password do not match."
+      );
       return;
     }
 
     setMessage(
-      "Password details validated. Connect the backend API to save your password."
+      "Password validation successful. Password updating is not available yet because the backend change-password API has not been provided."
     );
   };
 
@@ -58,7 +95,9 @@ function Settings() {
 
         {/* HEADING */}
         <div className="settings-heading">
-          <span className="settings-eyebrow">ACCOUNT</span>
+          <span className="settings-eyebrow">
+            ACCOUNT
+          </span>
 
           <h1>Settings</h1>
 
@@ -67,7 +106,7 @@ function Settings() {
           </p>
         </div>
 
-        {/* CENTERED SETTINGS BLOCK */}
+        {/* SETTINGS LAYOUT */}
         <div className="settings-layout">
 
           {/* LEFT OPTIONS */}
@@ -106,6 +145,7 @@ function Settings() {
           {/* RIGHT PANEL */}
           <div className="settings-panel">
 
+            {/* PROFILE TAB */}
             {activeTab === "profile" && (
               <div className="settings-profile-content">
 
@@ -125,6 +165,7 @@ function Settings() {
               </div>
             )}
 
+            {/* PASSWORD TAB */}
             {activeTab === "password" && (
               <div className="settings-password-content">
 
@@ -151,6 +192,7 @@ function Settings() {
                       onChange={(e) =>
                         setCurrentPassword(e.target.value)
                       }
+                      autoComplete="current-password"
                       required
                     />
                   </div>
@@ -168,6 +210,7 @@ function Settings() {
                         setNewPassword(e.target.value)
                       }
                       minLength={8}
+                      autoComplete="new-password"
                       required
                     />
                   </div>
@@ -185,6 +228,7 @@ function Settings() {
                         setConfirmPassword(e.target.value)
                       }
                       minLength={8}
+                      autoComplete="new-password"
                       required
                     />
                   </div>
@@ -199,7 +243,7 @@ function Settings() {
                     type="submit"
                     className="settings-primary-button"
                   >
-                    Save Changes
+                    Validate Password
                   </button>
 
                 </form>
@@ -216,7 +260,9 @@ function Settings() {
       {showLogoutModal && (
         <div
           className="settings-modal-overlay"
-          onClick={() => setShowLogoutModal(false)}
+          onClick={() => {
+            if (!loggingOut) setShowLogoutModal(false);
+          }}
         >
 
           <div
@@ -228,6 +274,7 @@ function Settings() {
               className="settings-modal-close"
               onClick={() => setShowLogoutModal(false)}
               aria-label="Close logout confirmation"
+              disabled={loggingOut}
             >
               <X size={22} />
             </button>
@@ -245,6 +292,7 @@ function Settings() {
               <button
                 className="settings-cancel-button"
                 onClick={() => setShowLogoutModal(false)}
+                disabled={loggingOut}
               >
                 Cancel
               </button>
@@ -252,8 +300,9 @@ function Settings() {
               <button
                 className="settings-confirm-button"
                 onClick={confirmLogout}
+                disabled={loggingOut}
               >
-                Logout
+                {loggingOut ? "Logging out..." : "Logout"}
               </button>
 
             </div>

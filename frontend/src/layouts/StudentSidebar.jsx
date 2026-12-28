@@ -8,6 +8,7 @@ import {
   Sparkles,
   Award,
   CircleCheck,
+  Bell,
   Settings,
   LogOut,
   X
@@ -43,6 +44,11 @@ function StudentSidebar({ isOpen, closeSidebar }) {
       icon: Award
     },
     {
+      name: "Reminders",
+      path: "/reminders",
+      icon: Bell
+    },
+    {
       name: "Eligibility Analysis",
       path: "/eligibility",
       icon: CircleCheck
@@ -55,8 +61,17 @@ function StudentSidebar({ isOpen, closeSidebar }) {
   ];
 
   const handleLogout = () => {
+    // Clear authentication data
+    localStorage.removeItem("access");
+    localStorage.removeItem("refresh");
+    localStorage.removeItem("user");
+
+    sessionStorage.removeItem("access");
+    sessionStorage.removeItem("refresh");
+    sessionStorage.removeItem("user");
+
     closeSidebar();
-    navigate("/login");
+    navigate("/login", { replace: true });
   };
 
   return (
@@ -102,7 +117,6 @@ function StudentSidebar({ isOpen, closeSidebar }) {
                 }
               >
                 <Icon size={21} />
-
                 <span>{item.name}</span>
               </NavLink>
             );

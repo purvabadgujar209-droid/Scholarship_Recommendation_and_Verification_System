@@ -34,7 +34,7 @@ import SavedScholarships from "./pages/SavedScholarships";
 import EligibilityAnalysis from "./pages/EligibilityAnalysis";
 import ScholarshipDetails from "./pages/ScholarshipDetails";
 import Settings from "./pages/Settings";
-
+import Reminders from "./pages/Reminders";
 // Layout components
 import StudentLayout from "./layouts/StudentLayout";
 
@@ -141,7 +141,10 @@ function App() {
             path="/recommended"
             element={<RecommendedScholarships />}
           />
-
+          <Route
+          path="/reminders"
+          element={<Reminders />}
+          />
           <Route
             path="/saved"
             element={<SavedScholarships />}

@@ -1,215 +1,205 @@
 
+import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+
 import {
   ArrowLeft,
   ExternalLink,
-  FileText
+  FileText,
+  RefreshCw,
+  AlertCircle
 } from "lucide-react";
 
+import api from "../api/axios";
 import "./ScholarshipDetails.css";
 
-const scholarships = {
-  "1": {
-    id: 1,
-    name: "Central Sector Scholarship",
-    provider: "Ministry of Education, Government of India",
-    amount: "₹20,000 / year",
-    status: "Active",
-    description:
-      "Financial assistance for eligible students pursuing higher education.",
-    category: "General",
-    course: "Undergraduate and postgraduate courses",
-    academicRequirement: "As per official guidelines",
-    incomeLimit: "As per official guidelines",
-    deadline: "31 December 2026",
-    officialWebsite: "https://scholarships.gov.in/",
-    documents: [
-      {
-        name: "Aadhaar card",
-        description: "Government-issued identity proof.",
-        type: "Mandatory"
-      },
-      {
-        name: "Academic marksheet",
-        description: "Latest qualifying examination marksheet.",
-        type: "Mandatory"
-      },
-      {
-        name: "Income certificate",
-        description: "Valid income certificate, if applicable.",
-        type: "Mandatory"
-      },
-      {
-        name: "Bank account details",
-        description: "Bank account information.",
-        type: "Mandatory"
-      }
-    ]
-  },
+function formatDate(value) {
+  if (!value) return "Not specified";
 
-  "2": {
-    id: 2,
-    name: "HDFC Bank Parivartan ECSS",
-    provider: "HDFC Bank",
-    amount: "Up to ₹75,000",
-    status: "Active",
-    description:
-      "Support for students facing financial or personal hardship while continuing their education.",
-    category: "EWS",
-    course: "All courses",
-    academicRequirement: "As per official guidelines",
-    incomeLimit: "As per official guidelines",
-    deadline: "Check official website",
-    officialWebsite: "https://www.hdfcbankecss.com/",
-    documents: [
-      {
-        name: "Aadhaar card",
-        description: "Government-issued identity proof.",
-        type: "Mandatory"
-      },
-      {
-        name: "Latest academic marksheet",
-        description: "Most recent qualifying examination marksheet.",
-        type: "Mandatory"
-      },
-      {
-        name: "Income certificate",
-        description: "Current income proof.",
-        type: "Mandatory"
-      },
-      {
-        name: "Bank account details",
-        description: "Bank account information.",
-        type: "Mandatory"
-      }
-    ]
-  },
+  const date = new Date(value);
 
-  "3": {
-    id: 3,
-    name: "Post Matric Scholarship",
-    provider: "Government of Maharashtra",
-    amount: "Up to ₹50,000",
-    status: "Closing Soon",
-    description:
-      "A post-matric scholarship opportunity for eligible students studying in Maharashtra.",
-    category: "OBC",
-    course: "Postgraduate",
-    academicRequirement: "As per applicable scheme guidelines",
-    incomeLimit: "As per applicable scheme guidelines",
-    deadline: "Check MahaDBT portal",
-    officialWebsite: "https://mahadbt.maharashtra.gov.in/",
-    documents: [
-      {
-        name: "Aadhaar card",
-        description: "Identity proof.",
-        type: "Mandatory"
-      },
-      {
-        name: "Previous year marksheet",
-        description: "Academic qualification proof.",
-        type: "Mandatory"
-      },
-      {
-        name: "Caste certificate",
-        description: "Applicable category certificate.",
-        type: "Mandatory"
-      },
-      {
-        name: "Income certificate",
-        description: "Valid income certificate.",
-        type: "Mandatory"
-      }
-    ]
-  },
+  if (Number.isNaN(date.getTime())) return value;
 
-  "4": {
-    id: 4,
-    name: "AICTE Pragati Scholarship",
-    provider: "All India Council for Technical Education",
-    amount: "₹50,000 / year",
-    status: "Active",
-    description:
-      "A scholarship programme supporting eligible girl students pursuing technical education.",
-    category: "Women",
-    course: "Technical degree",
-    academicRequirement: "As per AICTE guidelines",
-    incomeLimit: "As per AICTE guidelines",
-    deadline: "Check official website",
-    officialWebsite: "https://www.aicte-india.org/",
-    documents: [
-      {
-        name: "Aadhaar card",
-        description: "Identity proof.",
-        type: "Mandatory"
-      },
-      {
-        name: "Academic marksheet",
-        description: "Previous qualifying examination marksheet.",
-        type: "Mandatory"
-      },
-      {
-        name: "Income certificate",
-        description: "Family income proof.",
-        type: "Mandatory"
-      },
-      {
-        name: "Admission proof",
-        description: "Admission in an eligible technical institution.",
-        type: "Mandatory"
-      }
-    ]
-  },
-
-  "5": {
-    id: 5,
-    name: "Sitaram Jindal Foundation Scholarship",
-    provider: "Sitaram Jindal Foundation",
-    amount: "Up to ₹3,200 / month",
-    status: "Closed",
-    description:
-      "Financial assistance for students who satisfy the foundation's scholarship conditions.",
-    category: "General",
-    course: "All courses",
-    academicRequirement: "As per foundation guidelines",
-    incomeLimit: "As per foundation guidelines",
-    deadline: "Check official website",
-    officialWebsite: "https://www.sitaramjindalfoundation.org/",
-    documents: [
-      {
-        name: "Aadhaar card",
-        description: "Identity proof.",
-        type: "Mandatory"
-      },
-      {
-        name: "Academic marksheet",
-        description: "Latest academic marksheet.",
-        type: "Mandatory"
-      },
-      {
-        name: "Income certificate",
-        description: "Family income proof.",
-        type: "Mandatory"
-      },
-      {
-        name: "Bank account details",
-        description: "Bank account information.",
-        type: "Mandatory"
-      }
-    ]
-  }
-};
+  return date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric"
+  });
+}
 
 function ScholarshipDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const scholarship = scholarships[id];
+  const [scholarship, setScholarship] = useState(null);
+  const [documents, setDocuments] = useState([]);
 
-  if (!scholarship) {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    const fetchScholarshipDetails = async () => {
+      try {
+        setLoading(true);
+        setError("");
+
+        setScholarship(null);
+        setDocuments([]);
+
+        const [detailsResult, documentsResult] =
+          await Promise.allSettled([
+            api.get(`scholarships/${id}/`),
+            api.get(`scholarships/${id}/documents/`)
+          ]);
+
+        if (!active) return;
+
+        if (detailsResult.status === "rejected") {
+          throw detailsResult.reason;
+        }
+
+        const responseData = detailsResult.value.data;
+
+        const scholarshipData =
+          responseData?.scholarship || responseData;
+
+        if (
+          !scholarshipData ||
+          typeof scholarshipData !== "object" ||
+          Array.isArray(scholarshipData)
+        ) {
+          throw new Error("Invalid scholarship information received.");
+        }
+
+        setScholarship({
+          id: scholarshipData.scholarship_id || id,
+
+          name:
+            scholarshipData.scholarship_name ||
+            scholarshipData.name ||
+            "Scholarship details",
+
+          provider:
+            scholarshipData.provider_name ||
+            scholarshipData.provider ||
+            "Provider not specified",
+
+          amount:
+            scholarshipData.amount ?? "Not specified",
+
+          status:
+            scholarshipData.scholarship_status ||
+            scholarshipData.status ||
+            "Status not specified",
+
+          description:
+            scholarshipData.description ||
+            "No description available.",
+
+          category:
+            scholarshipData.applicable_category ||
+            scholarshipData.category ||
+            "Not specified",
+
+          course:
+            scholarshipData.eligible_course ||
+            scholarshipData.course ||
+            "Not specified",
+
+          academicRequirement:
+            scholarshipData.academic_requirement ||
+            "Not specified",
+
+          incomeLimit:
+            scholarshipData.income_limit ??
+            "Not specified",
+
+          deadline:
+            scholarshipData.deadline || null,
+
+          officialWebsite:
+            scholarshipData.official_app_url || ""
+        });
+
+        if (documentsResult.status === "fulfilled") {
+          const documentData = documentsResult.value.data;
+
+          const documentList = Array.isArray(documentData)
+            ? documentData
+            : documentData?.documents ||
+              documentData?.results ||
+              [];
+
+          setDocuments(documentList);
+        } else {
+          // Scholarship details can still be displayed
+          // if the documents endpoint is unavailable.
+          setDocuments([]);
+        }
+      } catch (err) {
+        if (!active) return;
+
+        setError(
+          err.response?.data?.detail ||
+          err.response?.data?.message ||
+          err.message ||
+          "Unable to load scholarship details."
+        );
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    if (id) {
+      fetchScholarshipDetails();
+    } else {
+      setError("Scholarship ID is missing.");
+      setLoading(false);
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  const officialUrl = (() => {
+    try {
+      const url = new URL(scholarship?.officialWebsite || "");
+
+      return ["http:", "https:"].includes(url.protocol)
+        ? url.href
+        : "";
+    } catch {
+      return "";
+    }
+  })();
+
+  if (loading) {
+    return (
+      <div className="scholarship-details-page">
+        <div className="scholarship-loading">
+          <RefreshCw className="scholarship-spinner" size={28} />
+          <p>Loading scholarship details...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !scholarship) {
     return (
       <div className="scholarship-not-found">
-        <h2>Scholarship not found</h2>
+        <AlertCircle size={35} />
+
+        <h2>Unable to load scholarship</h2>
+
+        <p>
+          {error || "Scholarship information is unavailable."}
+        </p>
+
         <button onClick={() => navigate("/explore")}>
           Back to scholarships
         </button>
@@ -229,10 +219,11 @@ function ScholarshipDetails() {
       </button>
 
       <section className="scholarship-hero-card">
+
         <div className="scholarship-identity">
 
           <div className="scholarship-logo">
-            {scholarship.name.charAt(0)}
+            {scholarship.name.charAt(0).toUpperCase()}
           </div>
 
           <div>
@@ -241,6 +232,7 @@ function ScholarshipDetails() {
             </span>
 
             <h1>{scholarship.name}</h1>
+
             <p>{scholarship.provider}</p>
           </div>
 
@@ -248,8 +240,13 @@ function ScholarshipDetails() {
 
         <div className="scholarship-value">
           <span>Scholarship value</span>
-          <h2>{scholarship.amount}</h2>
+          <h2>
+            {typeof scholarship.amount === "number"
+              ? `₹${scholarship.amount.toLocaleString("en-IN")}`
+              : scholarship.amount}
+          </h2>
         </div>
+
       </section>
 
       <section className="scholarship-information-card">
@@ -279,32 +276,38 @@ function ScholarshipDetails() {
 
           <div>
             <span>Annual income limit</span>
-            <strong>{scholarship.incomeLimit}</strong>
+            <strong>
+              {typeof scholarship.incomeLimit === "number"
+                ? `₹${scholarship.incomeLimit.toLocaleString("en-IN")}`
+                : scholarship.incomeLimit}
+            </strong>
           </div>
 
           <div>
             <span>Application deadline</span>
-            <strong>{scholarship.deadline}</strong>
+            <strong>{formatDate(scholarship.deadline)}</strong>
           </div>
 
           <div>
             <span>Official application URL</span>
             <strong className="scholarship-url">
-              {scholarship.officialWebsite}
+              {officialUrl || "Not available"}
             </strong>
           </div>
 
         </div>
 
-        <a
-          href={scholarship.officialWebsite}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="scholarship-official-button"
-        >
-          Visit Official Scholarship Website
-          <ExternalLink size={19} />
-        </a>
+        {officialUrl && (
+          <a
+            href={officialUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="scholarship-official-button"
+          >
+            Visit Official Scholarship Website
+            <ExternalLink size={19} />
+          </a>
+        )}
 
       </section>
 
@@ -314,32 +317,58 @@ function ScholarshipDetails() {
 
         <p>Documents associated with this scholarship</p>
 
-        <div className="scholarship-document-list">
+        {documents.length > 0 ? (
+          <div className="scholarship-document-list">
 
-          {scholarship.documents.map((document, index) => (
-            <div
-              className="scholarship-document-item"
-              key={index}
-            >
-              <div className="document-icon">
-                <FileText size={22} />
-              </div>
+            {documents.map((document, index) => {
+              const documentName =
+                document.document_name ||
+                document.name ||
+                document.title ||
+                "Document";
 
-              <div className="document-information">
-                <strong>{document.name}</strong>
-                <span>{document.description}</span>
-              </div>
+              const documentDescription =
+                document.description ||
+                document.details ||
+                "No additional information available.";
 
-              <span
-                className={`document-type ${document.type.toLowerCase()}`}
-              >
-                {document.type}
-              </span>
+              const documentType =
+                document.document_type ||
+                document.type ||
+                document.requirement ||
+                "Not specified";
 
-            </div>
-          ))}
+              return (
+                <div
+                  className="scholarship-document-item"
+                  key={document.id || document.document_id || index}
+                >
+                  <div className="document-icon">
+                    <FileText size={22} />
+                  </div>
 
-        </div>
+                  <div className="document-information">
+                    <strong>{documentName}</strong>
+                    <span>{documentDescription}</span>
+                  </div>
+
+                  <span
+                    className={`document-type ${
+                      String(documentType).toLowerCase()
+                    }`}
+                  >
+                    {String(documentType).replaceAll("_", " ")}
+                  </span>
+                </div>
+              );
+            })}
+
+          </div>
+        ) : (
+          <p className="scholarship-no-documents">
+            No document information is currently available.
+          </p>
+        )}
 
       </section>
 

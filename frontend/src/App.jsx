@@ -3,6 +3,9 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 
 import "./App.css";
 
+// Authentication
+import AuthRedirect from "./components/AuthRedirect";
+
 // Admin components
 import AdminLayout from "./layouts/AdminLayout";
 import AdminDashboard from "./pages/admin/AdminDashboard";
@@ -35,6 +38,7 @@ import EligibilityAnalysis from "./pages/EligibilityAnalysis";
 import ScholarshipDetails from "./pages/ScholarshipDetails";
 import Settings from "./pages/Settings";
 import Reminders from "./pages/Reminders";
+
 // Layout components
 import StudentLayout from "./layouts/StudentLayout";
 
@@ -62,8 +66,7 @@ function App() {
     <BrowserRouter>
       <Routes>
 
-        {/* ================= ADMIN PORTAL ================= */}
-
+        {/* ADMIN PORTAL */}
         <Route element={<AdminLayout />}>
           <Route
             path="/admin/dashboard"
@@ -106,21 +109,22 @@ function App() {
           />
         </Route>
 
-        {/* ================= PUBLIC ROUTES ================= */}
-
+        {/* PUBLIC HOME PAGE */}
         <Route path="/" element={<Home />} />
 
-        <Route path="/login" element={<Login />} />
+        {/* LOGIN AND REGISTER */}
+        <Route element={<AuthRedirect />}>
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+        </Route>
 
-        <Route path="/register" element={<Register />} />
-
+        {/* FORGOT PASSWORD */}
         <Route
           path="/forgot-password"
           element={<ForgotPassword />}
         />
 
-        {/* ================= STUDENT PORTAL ================= */}
-
+        {/* STUDENT PORTAL */}
         <Route element={<StudentLayout />}>
           <Route
             path="/dashboard"
@@ -141,10 +145,12 @@ function App() {
             path="/recommended"
             element={<RecommendedScholarships />}
           />
+
           <Route
-          path="/reminders"
-          element={<Reminders />}
+            path="/reminders"
+            element={<Reminders />}
           />
+
           <Route
             path="/saved"
             element={<SavedScholarships />}
@@ -166,8 +172,7 @@ function App() {
           />
         </Route>
 
-        {/* ================= 404 PAGE ================= */}
-
+        {/* 404 PAGE */}
         <Route
           path="*"
           element={<h1>Page Not Found</h1>}

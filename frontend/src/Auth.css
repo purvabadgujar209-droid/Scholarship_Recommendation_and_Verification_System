@@ -485,3 +485,45 @@
   max-width: 550px;
   margin: 0 auto;
 }
+/* LOGIN PAGE FIXES */
+
+.email-input-wrapper {
+  position: relative;
+}
+
+.email-input-wrapper .email-icon {
+  position: absolute;
+  left: 17px;
+  right: auto;
+  color: #87919b;
+  pointer-events: none;
+}
+
+.email-input-wrapper input {
+  padding-left: 48px;
+}
+
+.auth-form .auth-submit:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* LOGIN AND REGISTER RESPONSIVE LAYOUT */
+
+.register-only .auth-right {
+  width: 100%;
+  min-height: 100vh;
+  padding: 70px 24px;
+}
+
+.register-only .auth-form-wrapper {
+  width: 100%;
+  max-width: 550px;
+  margin: 0 auto;
+}
+
+@media (max-width: 650px) {
+  .register-only .auth-right {
+    padding: 75px 22px 40px;
+  }
+}

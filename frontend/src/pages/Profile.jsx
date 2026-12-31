@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   Pencil,
@@ -7,23 +7,23 @@ import {
   GraduationCap,
   Wallet,
   Save,
-  UserRound
+  UserRound,
 } from "lucide-react";
 
+import api from "../api/axios";
 import "./Profile.css";
 
-const initialProfile = {
-  fullName: "Aarav Sharma",
-  dateOfBirth: "14-08-2002",
-  email: "aarav.sharma@gmail.com",
-  category: "OBC",
+const emptyProfile = {
+  fullName: "",
+  dateOfBirth: "",
+  email: "",
+  category: "",
   domicileState: "",
   accountRole: "Student",
-  course: "Master of Computer Applications",
-  specialization: "Software Development",
-  academicScore: "78.4",
-  institution: "Savitribai Phule Pune University",
-  annualIncome: "300000"
+  course: "",
+  specialization: "",
+  academicScore: "",
+  annualIncome: "",
 };
 
 function ProfileField({
@@ -32,8 +32,9 @@ function ProfileField({
   value,
   onChange,
   isEditing,
+  locked = false,
+  type = "text",
   required = false,
-  type = "text"
 }) {
   return (
     <div className="profile-field">
@@ -46,9 +47,9 @@ function ProfileField({
         id={name}
         name={name}
         type={type}
-        value={value}
+        value={value ?? ""}
         onChange={onChange}
-        readOnly={!isEditing}
+        readOnly={!isEditing || locked}
         required={required}
         placeholder="Add this information"
         className={required && !value ? "missing-field" : ""}
@@ -58,10 +59,154 @@ function ProfileField({
 }
 
 function Profile() {
-  const [profile, setProfile] = useState(initialProfile);
+  const [profile, setProfile] = useState(emptyProfile);
+  const [originalProfile, setOriginalProfile] = useState(emptyProfile);
+
   const [isEditing, setIsEditing] = useState(false);
+  const [hasProfile, setHasProfile] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  const formatInputDate = (value) => {
+    if (!value) return "";
+
+    const date = String(value);
+
+    return /^\d{4}-\d{2}-\d{2}$/.test(date)
+      ? date
+      : "";
+  };
+
+  // LOAD PROFILE AND USER DETAILS
+  useEffect(() => {
+    let active = true;
+
+    const fetchProfile = async () => {
+      setLoading(true);
+      setError("");
+
+      try {
+        // Fetch student profile
+        const profileResponse = await api.get(
+          "auth/student-profile/"
+        );
+
+        if (!active) return;
+
+        const responseData = profileResponse.data || {};
+
+        const profileData =
+          responseData.profile || responseData;
+
+        // Fetch logged-in user details separately
+        let userData = responseData.user || {};
+
+        try {
+          const userResponse = await api.get("auth/me/");
+
+          if (!active) return;
+
+          userData =
+            userResponse.data?.user ||
+            userResponse.data ||
+            userData;
+        } catch (userError) {
+          console.error(
+            "Unable to fetch user details:",
+            userError
+          );
+
+          // Use locally stored user details as fallback
+          const storedUser =
+            localStorage.getItem("user") ||
+            sessionStorage.getItem("user");
+
+          if (storedUser) {
+            try {
+              userData = {
+                ...userData,
+                ...JSON.parse(storedUser),
+              };
+            } catch {
+              console.error("Invalid stored user data.");
+            }
+          }
+        }
+
+        if (!active) return;
+
+        const loadedProfile = {
+          fullName:
+            userData.name ||
+            userData.full_name ||
+            [
+              userData.first_name,
+              userData.last_name,
+            ]
+              .filter(Boolean)
+              .join(" ") ||
+            "",
+
+          email: userData.email || "",
+          accountRole: userData.role || "Student",
+
+          dateOfBirth: formatInputDate(profileData.dob),
+
+          category: profileData.category || "",
+
+          domicileState:
+            profileData.domicile_state || "",
+
+          course: profileData.course || "",
+
+          specialization:
+            profileData.specialization || "",
+
+          academicScore:
+            profileData.academic_score ?? "",
+
+          annualIncome:
+            profileData.family_income ?? "",
+        };
+
+        setProfile(loadedProfile);
+        setOriginalProfile(loadedProfile);
+        setHasProfile(true);
+
+      } catch (err) {
+        if (!active) return;
+
+        console.error("Profile loading error:", err);
+
+        if (err.response?.status === 404) {
+          setProfile(emptyProfile);
+          setOriginalProfile(emptyProfile);
+          setHasProfile(false);
+        } else {
+          setError(
+            err.response?.data?.detail ||
+            err.response?.data?.message ||
+            "Unable to load your profile."
+          );
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    fetchProfile();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // PROFILE INITIALS
   const initials = profile.fullName
     .trim()
     .split(/\s+/)
@@ -69,29 +214,146 @@ function Profile() {
     .map((word) => word[0]?.toUpperCase() || "")
     .join("");
 
+  // HANDLE INPUT CHANGES
   const handleChange = (e) => {
     const { name, value } = e.target;
 
     setProfile((prev) => ({
       ...prev,
-      [name]: value
+      [name]: value,
     }));
 
     setMessage("");
+    setError("");
   };
 
-  const handleSave = (e) => {
-    e.preventDefault();
-
-    setIsEditing(false);
-    setMessage("Profile updated successfully!");
-  };
-
+  // CANCEL EDITING
   const handleCancel = () => {
-    setProfile(initialProfile);
+    setProfile(originalProfile);
     setIsEditing(false);
     setMessage("");
+    setError("");
   };
+
+  // SAVE PROFILE
+  const handleSave = async (e) => {
+    e.preventDefault();
+
+    setSaving(true);
+    setError("");
+    setMessage("");
+
+    if (!profile.domicileState.trim()) {
+      setError("Please enter your domicile state.");
+      setSaving(false);
+      return;
+    }
+
+    const payload = {
+      dob: profile.dateOfBirth || null,
+
+      course: profile.course,
+
+      specialization: profile.specialization,
+
+      category: profile.category,
+
+      family_income:
+        profile.annualIncome === ""
+          ? null
+          : Number(profile.annualIncome),
+
+      domicile_state:
+        profile.domicileState.trim(),
+
+      academic_score:
+        profile.academicScore === ""
+          ? null
+          : Number(profile.academicScore),
+    };
+
+    if (
+      (payload.family_income !== null &&
+        !Number.isFinite(payload.family_income)) ||
+      (payload.academic_score !== null &&
+        !Number.isFinite(payload.academic_score))
+    ) {
+      setError("Please enter valid numeric values.");
+      setSaving(false);
+      return;
+    }
+
+    try {
+      const response = hasProfile
+        ? await api.put("auth/student-profile/", payload)
+        : await api.post("auth/student-profile/", payload);
+
+      const responseData = response.data || {};
+
+      const returnedData =
+        responseData.profile || responseData;
+
+      const updatedProfile = {
+        ...profile,
+
+        dateOfBirth: formatInputDate(
+          returnedData.dob ?? payload.dob
+        ),
+
+        course:
+          returnedData.course ?? profile.course,
+
+        specialization:
+          returnedData.specialization ??
+          profile.specialization,
+
+        category:
+          returnedData.category ?? profile.category,
+
+        annualIncome:
+          returnedData.family_income ??
+          profile.annualIncome,
+
+        domicileState:
+          returnedData.domicile_state ??
+          profile.domicileState,
+
+        academicScore:
+          returnedData.academic_score ??
+          profile.academicScore,
+      };
+
+      setProfile(updatedProfile);
+      setOriginalProfile(updatedProfile);
+
+      setHasProfile(true);
+      setIsEditing(false);
+
+      setMessage("Profile updated successfully!");
+
+    } catch (err) {
+      console.error("Profile saving error:", err);
+
+      setError(
+        err.response?.data?.detail ||
+        err.response?.data?.message ||
+        "Unable to save your profile. Please try again."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // LOADING SCREEN
+  if (loading) {
+    return (
+      <div className="profile-page">
+        <div className="profile-content">
+          <p>Loading your profile...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="profile-page">
@@ -102,7 +364,9 @@ function Profile() {
         <div className="profile-heading">
           <div>
             <span>YOUR PROFILE</span>
+
             <h1>Profile information</h1>
+
             <p>
               Keep your details current for accurate
               eligibility checks.
@@ -111,10 +375,17 @@ function Profile() {
 
           <button
             className="edit-profile-btn"
+            type="button"
             onClick={() => {
-              setIsEditing(!isEditing);
-              setMessage("");
+              if (isEditing) {
+                handleCancel();
+              } else {
+                setIsEditing(true);
+                setMessage("");
+                setError("");
+              }
             }}
+            disabled={saving}
           >
             {isEditing ? "Cancel editing" : "Edit profile"}
             <Pencil size={18} />
@@ -122,24 +393,37 @@ function Profile() {
         </div>
 
         {message && (
-          <p className="profile-message">{message}</p>
+          <p className="profile-message">
+            {message}
+          </p>
+        )}
+
+        {error && (
+          <p className="profile-message" role="alert">
+            {error}
+          </p>
         )}
 
         <div className="profile-layout">
 
-          {/* LEFT PROFILE CARD */}
+          {/* PROFILE SUMMARY */}
 
           <aside className="profile-summary">
+
             <div className="profile-avatar">
               {initials || "S"}
             </div>
 
-            <h2>{profile.fullName}</h2>
+            <h2>
+              {profile.fullName || "Student"}
+            </h2>
 
-            <p>{profile.email}</p>
+            <p>
+              {profile.email || "Email not available"}
+            </p>
 
             <span className="student-badge">
-              Student account
+              {profile.accountRole}
             </span>
 
             <hr />
@@ -161,15 +445,17 @@ function Profile() {
 
               <div>
                 <strong>Your privacy matters</strong>
+
                 <p>
-                  Your profile is used only for recommendation
+                  Your profile is used for recommendation
                   and eligibility guidance.
                 </p>
               </div>
             </div>
+
           </aside>
 
-          {/* RIGHT PROFILE DETAILS */}
+          {/* PROFILE DETAILS */}
 
           <form
             className="profile-details"
@@ -192,12 +478,14 @@ function Profile() {
               </div>
 
               <div className="profile-fields">
+
                 <ProfileField
                   label="Full name"
                   name="fullName"
                   value={profile.fullName}
                   onChange={handleChange}
                   isEditing={isEditing}
+                  locked
                 />
 
                 <ProfileField
@@ -206,6 +494,7 @@ function Profile() {
                   value={profile.dateOfBirth}
                   onChange={handleChange}
                   isEditing={isEditing}
+                  type="date"
                 />
 
                 <ProfileField
@@ -214,6 +503,7 @@ function Profile() {
                   value={profile.email}
                   onChange={handleChange}
                   isEditing={isEditing}
+                  locked
                 />
 
                 <ProfileField
@@ -239,7 +529,9 @@ function Profile() {
                   value={profile.accountRole}
                   onChange={handleChange}
                   isEditing={isEditing}
+                  locked
                 />
+
               </div>
             </section>
 
@@ -259,6 +551,7 @@ function Profile() {
               </div>
 
               <div className="profile-fields">
+
                 <ProfileField
                   label="Course"
                   name="course"
@@ -281,15 +574,9 @@ function Profile() {
                   value={profile.academicScore}
                   onChange={handleChange}
                   isEditing={isEditing}
+                  type="number"
                 />
 
-                <ProfileField
-                  label="Institution"
-                  name="institution"
-                  value={profile.institution}
-                  onChange={handleChange}
-                  isEditing={isEditing}
-                />
               </div>
             </section>
 
@@ -302,7 +589,7 @@ function Profile() {
               <div className="section-heading">
                 <div>
                   <h2>Financial information</h2>
-                  <p>Used only for eligibility comparison</p>
+                  <p>Used for eligibility comparison</p>
                 </div>
 
                 <Wallet />
@@ -319,18 +606,23 @@ function Profile() {
 
               <p className="income-caption">
                 Current value: ₹
-                {Number(profile.annualIncome || 0).toLocaleString("en-IN")}
+                {Number(
+                  profile.annualIncome || 0
+                ).toLocaleString("en-IN")}
               </p>
+
             </section>
 
-            {/* SAVE BUTTONS */}
+            {/* SAVE AND CANCEL BUTTONS */}
 
             {isEditing && (
               <div className="profile-actions">
+
                 <button
                   type="button"
                   className="cancel-btn"
                   onClick={handleCancel}
+                  disabled={saving}
                 >
                   Cancel
                 </button>
@@ -338,10 +630,13 @@ function Profile() {
                 <button
                   type="submit"
                   className="save-btn"
+                  disabled={saving}
                 >
                   <Save size={17} />
-                  Save changes
+
+                  {saving ? "Saving..." : "Save changes"}
                 </button>
+
               </div>
             )}
 

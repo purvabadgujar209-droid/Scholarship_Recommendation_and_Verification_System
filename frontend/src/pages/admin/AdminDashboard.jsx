@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 
 import {
@@ -9,100 +10,169 @@ import {
   Clock,
   CheckCircle,
   AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 
+import api from "../../api/axios";
 import "./AdminDashboard.css";
-
-const STORAGE_KEYS = {
-  scholarships: "scholarspot_scholarships",
-  students: "scholarspot_admin_students",
-  applications: "scholarspot_admin_applications",
-};
-
-function readStorage(key) {
-  try {
-    const data = localStorage.getItem(key);
-    return data ? JSON.parse(data) : [];
-  } catch {
-    return [];
-  }
-}
-
-// Read dashboard data from localStorage
-function getDashboardData() {
-  return {
-    scholarships: readStorage(STORAGE_KEYS.scholarships),
-    students: readStorage(STORAGE_KEYS.students),
-    applications: readStorage(STORAGE_KEYS.applications),
-  };
-}
 
 function getAmount(value) {
   if (typeof value === "number") return value;
 
-  const amount = Number(String(value || "").replace(/[₹,\s]/g, ""));
+  const amount = Number(
+    String(value || "").replace(/[₹,\s]/g, "")
+  );
+
   return Number.isFinite(amount) ? amount : 0;
 }
 
 function formatCurrency(amount) {
-  if (amount >= 100000) {
-    return `₹${(amount / 100000).toFixed(2)} L`;
+  const value = getAmount(amount);
+
+  if (value >= 100000) {
+    return `₹${(value / 100000).toFixed(2)} L`;
   }
 
-  return `₹${amount.toLocaleString("en-IN")}`;
+  return `₹${value.toLocaleString("en-IN")}`;
+}
+
+function getArray(data, keys = []) {
+  if (Array.isArray(data)) return data;
+
+  for (const key of keys) {
+    if (Array.isArray(data?.[key])) {
+      return data[key];
+    }
+  }
+
+  return [];
+}
+
+function getNumber(data, keys, fallback = 0) {
+  for (const key of keys) {
+    const value = Number(data?.[key]);
+
+    if (
+      data?.[key] !== undefined &&
+      data?.[key] !== null &&
+      Number.isFinite(value)
+    ) {
+      return value;
+    }
+  }
+
+  return fallback;
 }
 
 function AdminDashboard() {
-  const [dashboardData, setDashboardData] = useState(
-    getDashboardData
-  );
+  const [dashboardData, setDashboardData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  // Listen for browser storage changes
   useEffect(() => {
-    const handleStorageChange = () => {
-      setDashboardData(getDashboardData());
+    let active = true;
+
+    const fetchDashboard = async () => {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await api.get("dashboard/admin/");
+
+        if (active) {
+          setDashboardData(response.data);
+        }
+      } catch (err) {
+        if (active) {
+          setError(
+            err.response?.data?.detail ||
+            err.response?.data?.message ||
+            "Unable to load admin dashboard. Please try again."
+          );
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
     };
 
-    window.addEventListener("storage", handleStorageChange);
+    fetchDashboard();
 
     return () => {
-      window.removeEventListener("storage", handleStorageChange);
+      active = false;
     };
-  }, []);
+  }, [refreshKey]);
 
-  const { scholarships, students, applications } = dashboardData;
+  const data = dashboardData || {};
 
-  const totalFunding = scholarships.reduce(
-    (total, item) => total + getAmount(item.amount),
-    0
+  const stats = data.stats || data.statistics || {};
+
+  const scholarships = getArray(data, [
+    "recent_scholarships",
+    "scholarships",
+  ]);
+
+  const applications = getArray(data, [
+    "recent_applications",
+    "applications",
+  ]);
+
+  const totalScholarships = getNumber(
+    stats,
+    ["total_scholarships", "scholarships_count"],
+    getNumber(data, ["total_scholarships"], 0)
   );
 
-  const pendingApplications = applications.filter(
-    (item) => item.status === "Pending"
-  ).length;
+  const totalStudents = getNumber(
+    stats,
+    ["total_students", "registered_students", "students_count"],
+    getNumber(data, ["total_students", "registered_students"], 0)
+  );
 
-  const approvedApplications = applications.filter(
-    (item) => item.status === "Approved"
-  ).length;
+  const totalApplications = getNumber(
+    stats,
+    ["total_applications", "applications_count"],
+    getNumber(data, ["total_applications"], applications.length)
+  );
+
+  const pendingApplications = getNumber(
+    stats,
+    ["pending_applications", "pending"],
+    getNumber(data, ["pending_applications"], 0)
+  );
+
+  const approvedApplications = getNumber(
+    stats,
+    ["approved_applications", "approved"],
+    getNumber(data, ["approved_applications"], 0)
+  );
+
+  const totalFunding = getNumber(
+    stats,
+    ["total_funding", "total_scholarship_amount"],
+    getNumber(data, ["total_funding"], 0)
+  );
 
   const statistics = [
     {
       title: "Total Scholarships",
-      value: scholarships.length.toLocaleString("en-IN"),
+      value: totalScholarships.toLocaleString("en-IN"),
       description: "Scholarship records",
       icon: GraduationCap,
       color: "blue",
     },
     {
       title: "Registered Students",
-      value: students.length.toLocaleString("en-IN"),
-      description: "Student records",
+      value: totalStudents.toLocaleString("en-IN"),
+      description: "Registered student accounts",
       icon: Users,
       color: "purple",
     },
     {
       title: "Applications",
-      value: applications.length.toLocaleString("en-IN"),
+      value: totalApplications.toLocaleString("en-IN"),
       description: `${pendingApplications} pending review`,
       icon: FileText,
       color: "green",
@@ -110,15 +180,50 @@ function AdminDashboard() {
     {
       title: "Total Funding",
       value: formatCurrency(totalFunding),
-      description: "Total listed scholarship amounts",
+      description: "Total listed scholarship funding",
       icon: IndianRupee,
       color: "orange",
     },
   ];
 
-  const recentScholarships = [...scholarships].reverse().slice(0, 5);
+  if (loading) {
+    return (
+      <div className="admin-dashboard">
+        <div className="admin-dashboard-heading">
+          <div>
+            <h1>Dashboard</h1>
+            <p>Loading admin dashboard...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-  const recentApplications = [...applications].reverse().slice(0, 5);
+  if (error) {
+    return (
+      <div className="admin-dashboard">
+        <div className="admin-dashboard-heading">
+          <div>
+            <h1>Dashboard</h1>
+            <p>Unable to load dashboard information.</p>
+          </div>
+        </div>
+
+        <div className="admin-dashboard-card">
+          <AlertCircle size={24} />
+          <p>{error}</p>
+
+          <button
+            type="button"
+            onClick={() => setRefreshKey((prev) => prev + 1)}
+          >
+            <RefreshCw size={16} />
+            Try Again
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="admin-dashboard">
@@ -127,8 +232,18 @@ function AdminDashboard() {
       <div className="admin-dashboard-heading">
         <div>
           <h1>Dashboard</h1>
-          <p>Welcome back! Here's what's happening with ScholarSpot.</p>
+          <p>
+            Welcome back! Here's what's happening with ScholarSpot.
+          </p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setRefreshKey((prev) => prev + 1)}
+          title="Refresh dashboard"
+        >
+          <RefreshCw size={17} />
+        </button>
       </div>
 
       {/* Statistics Cards */}
@@ -178,21 +293,42 @@ function AdminDashboard() {
               </thead>
 
               <tbody>
-                {recentScholarships.length > 0 ? (
-                  recentScholarships.map((item, index) => (
-                    <tr key={item.id || index}>
-                      <td>{item.name || "Untitled Scholarship"}</td>
-                      <td>{item.provider || "Not specified"}</td>
+                {scholarships.length > 0 ? (
+                  scholarships.slice(0, 5).map((item, index) => (
+                    <tr
+                      key={
+                        item.scholarship_id ||
+                        item.id ||
+                        index
+                      }
+                    >
                       <td>
-                        {formatCurrency(getAmount(item.amount))}
+                        {item.scholarship_name ||
+                          item.name ||
+                          "Untitled Scholarship"}
                       </td>
+
+                      <td>
+                        {item.provider_name ||
+                          item.provider ||
+                          "Not specified"}
+                      </td>
+
+                      <td>
+                        {formatCurrency(item.amount)}
+                      </td>
+
                       <td>
                         <span
                           className={`admin-status ${String(
-                            item.status || "Pending"
+                            item.scholarship_status ||
+                            item.status ||
+                            "Pending"
                           ).toLowerCase()}`}
                         >
-                          {item.status || "Pending"}
+                          {item.scholarship_status ||
+                            item.status ||
+                            "Pending"}
                         </span>
                       </td>
                     </tr>
@@ -200,7 +336,7 @@ function AdminDashboard() {
                 ) : (
                   <tr>
                     <td colSpan="4" style={{ textAlign: "center" }}>
-                      No scholarships added yet.
+                      No recent scholarship data available.
                     </td>
                   </tr>
                 )}
@@ -214,31 +350,44 @@ function AdminDashboard() {
           <div className="admin-card-heading">
             <div>
               <h2>Recent Applications</h2>
-              <p>Latest student applications</p>
+              <p>Latest application records</p>
             </div>
           </div>
 
           <div className="admin-activity-list">
-            {recentApplications.length > 0 ? (
-              recentApplications.map((item, index) => (
-                <div className="admin-activity-item" key={item.id || index}>
+            {applications.length > 0 ? (
+              applications.slice(0, 5).map((item, index) => (
+                <div
+                  className="admin-activity-item"
+                  key={item.id || item.application_id || index}
+                >
                   <div className="admin-activity-icon">
                     <FileText size={19} />
                   </div>
 
                   <div>
-                    <h4>{item.studentName || "Student"}</h4>
+                    <h4>
+                      {item.student_name ||
+                        item.studentName ||
+                        item.student?.name ||
+                        "Student"}
+                    </h4>
+
                     <p>
-                      {item.scholarshipName || "Scholarship application"}
+                      {item.scholarship_name ||
+                        item.scholarshipName ||
+                        item.scholarship?.scholarship_name ||
+                        "Scholarship application"}
                     </p>
+
                     <span>
-                      Status: {item.status || "Pending"}
+                      Status: {item.status || "Not specified"}
                     </span>
                   </div>
                 </div>
               ))
             ) : (
-              <p>No applications received yet.</p>
+              <p>No recent application data available.</p>
             )}
           </div>
         </section>
@@ -252,7 +401,7 @@ function AdminDashboard() {
         <div className="admin-system-items">
           <div>
             <CheckCircle size={20} />
-            <span>Admin dashboard is running</span>
+            <span>Admin dashboard data loaded</span>
           </div>
 
           <div>

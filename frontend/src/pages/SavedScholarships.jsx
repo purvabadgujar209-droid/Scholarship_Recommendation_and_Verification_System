@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import {
@@ -8,84 +8,183 @@ import {
   Bookmark,
 } from "lucide-react";
 
+import api from "../api/axios";
 import "./SavedScholarships.css";
 
-/* LOCAL STORAGE */
+function formatDate(value) {
+  if (!value) return "Not available";
 
-const SAVED_KEY = "scholarspot_saved_scholarships";
+  const date = new Date(value);
 
-const getSavedScholarships = () => {
-  try {
-    return JSON.parse(localStorage.getItem(SAVED_KEY)) || [];
-  } catch {
-    return [];
+  if (Number.isNaN(date.getTime())) return String(value);
+
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatAmount(value) {
+  if (value === null || value === undefined || value === "") {
+    return "Not available";
   }
-};
 
-/* MAIN COMPONENT */
+  if (typeof value === "number") {
+    return `₹${value.toLocaleString("en-IN")}`;
+  }
+
+  return String(value);
+}
+
+function getSavedList(data) {
+  if (Array.isArray(data)) return data;
+
+  if (Array.isArray(data?.saved_scholarships)) {
+    return data.saved_scholarships;
+  }
+
+  if (Array.isArray(data?.results)) {
+    return data.results;
+  }
+
+  return [];
+}
 
 function SavedScholarships() {
-  const [savedScholarships, setSavedScholarships] = useState(
-    getSavedScholarships
-  );
-
+  const [savedScholarships, setSavedScholarships] = useState([]);
   const [selectedScholarship, setSelectedScholarship] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [removingId, setRemovingId] = useState(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  /* AUTOMATIC UPDATE */
-
+  // FETCH SAVED SCHOLARSHIPS FROM BACKEND
   useEffect(() => {
-    const updateSavedScholarships = () => {
-      setSavedScholarships(getSavedScholarships());
+    let active = true;
+
+    const fetchSavedScholarships = async () => {
+      setLoading(true);
+      setError("");
+
+      try {
+        const response = await api.get("recommendations/saved/");
+        const list = getSavedList(response.data);
+
+        const normalizedList = list
+          .map((item) => {
+            const scholarship = item.scholarship || item;
+
+            const id =
+              item.scholarship_id ??
+              scholarship.scholarship_id;
+
+            if (id === null || id === undefined) {
+              return null;
+            }
+
+            const name =
+              scholarship.scholarship_name ||
+              scholarship.name ||
+              "Scholarship";
+
+            return {
+              id,
+              initial: name.charAt(0).toUpperCase(),
+              name,
+              provider:
+                scholarship.provider_name ||
+                scholarship.provider ||
+                "Provider not available",
+              amount: formatAmount(scholarship.amount),
+              deadline: formatDate(scholarship.deadline),
+
+              // Saved date is not included in the documented
+              // saved-scholarship response fields.
+              savedDate: formatDate(null),
+
+              description: scholarship.description || "",
+
+              verificationStatus:
+                scholarship.verification_status ||
+                "Status unavailable",
+
+              eligibilityStatus:
+                item.eligibility_status ||
+                "Not available",
+
+              officialUrl:
+                scholarship.official_app_url || "",
+            };
+          })
+          .filter(Boolean);
+
+        if (active) {
+          setSavedScholarships(normalizedList);
+        }
+      } catch (err) {
+        if (!active) return;
+
+        setError(
+          err.response?.data?.detail ||
+          err.response?.data?.message ||
+          "Unable to load saved scholarships. Please try again."
+        );
+      } finally {
+        if (active) setLoading(false);
+      }
     };
 
-    window.addEventListener(
-      "scholarshipSavedUpdated",
-      updateSavedScholarships
-    );
-
-    window.addEventListener("storage", updateSavedScholarships);
+    fetchSavedScholarships();
 
     return () => {
-      window.removeEventListener(
-        "scholarshipSavedUpdated",
-        updateSavedScholarships
+      active = false;
+    };
+  }, [refreshKey]);
+
+  // REMOVE SCHOLARSHIP THROUGH BACKEND
+  const removeScholarship = async (id) => {
+    if (id === null || id === undefined) return;
+
+    setRemovingId(id);
+    setError("");
+
+    try {
+      await api.delete(`recommendations/saved/${id}/`);
+
+      setSavedScholarships((previous) =>
+        previous.filter((item) => item.id !== id)
       );
 
-      window.removeEventListener("storage", updateSavedScholarships);
-    };
-  }, []);
-
-  /* REMOVE SCHOLARSHIP */
-
-  const removeScholarship = (id) => {
-    const updated = savedScholarships.filter(
-      (item) => item.id !== id
-    );
-
-    localStorage.setItem(SAVED_KEY, JSON.stringify(updated));
-
-    setSavedScholarships(updated);
-    setSelectedScholarship(null);
-
-    window.dispatchEvent(
-      new Event("scholarshipSavedUpdated")
-    );
+      setSelectedScholarship((previous) =>
+        previous?.id === id ? null : previous
+      );
+    } catch (err) {
+      setError(
+        err.response?.data?.detail ||
+        err.response?.data?.message ||
+        "Unable to remove this scholarship. Please try again."
+      );
+    } finally {
+      setRemovingId(null);
+    }
   };
 
-  /* SEARCH SAVED SCHOLARSHIPS */
+  // SEARCH SAVED SCHOLARSHIPS
+  const filteredScholarships = useMemo(() => {
+    const search = searchTerm.trim().toLowerCase();
 
-  const filteredScholarships = savedScholarships.filter(
-    (item) =>
-      item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.provider.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+    return savedScholarships.filter(
+      (item) =>
+        item.name.toLowerCase().includes(search) ||
+        item.provider.toLowerCase().includes(search)
+    );
+  }, [savedScholarships, searchTerm]);
 
   return (
     <div className="saved-page">
       <main className="saved-content">
-
-        {/* PAGE HEADING */}
 
         <div className="saved-page-heading">
           <span className="saved-eyebrow">
@@ -95,12 +194,9 @@ function SavedScholarships() {
           <h1>Saved scholarships</h1>
 
           <p>
-            Track saved opportunities and their associated
-            7-day and 2-day reminders.
+            Track your saved scholarship opportunities and their deadlines.
           </p>
         </div>
-
-        {/* SEARCH */}
 
         <div className="saved-search">
           <input
@@ -112,132 +208,125 @@ function SavedScholarships() {
           />
         </div>
 
-        {/* SAVED SCHOLARSHIP CARDS */}
+        {loading && (
+          <p>Loading saved scholarships...</p>
+        )}
 
-        <div className="saved-card-list">
-          {filteredScholarships.length > 0 ? (
-            filteredScholarships.map((scholarship) => (
-              <div
-                className="saved-scholarship-card"
-                key={scholarship.id}
-              >
+        {!loading && error && (
+          <div className="saved-empty-state">
+            <p>{error}</p>
 
-                {/* CARD HEADER */}
+            <button
+              onClick={() => setRefreshKey((key) => key + 1)}
+            >
+              Try again
+            </button>
+          </div>
+        )}
 
-                <div className="saved-card-header">
-                  <div
-                    className="saved-scholarship-logo"
-                    style={{
-                      backgroundColor:
-                        scholarship.color === "green" ? "#269b91" :
-                        scholarship.color === "purple" ? "#8871c5" :
-                        scholarship.color === "orange" ? "#df9852" :
-                        scholarship.color === "slate" ? "#718096" :
-                        scholarship.color === "blue" ? "#4c81b8" :
-                        scholarship.color || "#269b91"
-                    }}
-                  >
-                    {scholarship.initial}
-                  </div>
+        {!loading && !error && (
+          <div className="saved-card-list">
 
-                  <div className="saved-scholarship-info">
-                    <span className="saved-status">
-                      {scholarship.status}
-                    </span>
+            {filteredScholarships.length > 0 ? (
+              filteredScholarships.map((scholarship) => (
+                <div
+                  className="saved-scholarship-card"
+                  key={scholarship.id}
+                >
 
-                    <h3>{scholarship.name}</h3>
+                  <div className="saved-card-header">
+                    <div
+                      className="saved-scholarship-logo"
+                      style={{ backgroundColor: "#269b91" }}
+                    >
+                      {scholarship.initial}
+                    </div>
 
-                    <p>{scholarship.provider}</p>
-                  </div>
+                    <div className="saved-scholarship-info">
+                      <span className="saved-status">
+                        {scholarship.verificationStatus}
+                      </span>
 
-                  <strong className="saved-amount">
-                    {scholarship.amount}
-                  </strong>
-                </div>
+                      <h3>{scholarship.name}</h3>
 
-                {/* DEADLINE INFORMATION */}
+                      <p>{scholarship.provider}</p>
+                    </div>
 
-                <div className="saved-date-section">
-                  <div className="saved-date-item">
-                    <span>Application deadline</span>
-                    <strong>{scholarship.deadline}</strong>
-                  </div>
-
-                  <div className="saved-date-item">
-                    <span>Saved date</span>
-                    <strong>
-                      {scholarship.savedDate || "Not available"}
+                    <strong className="saved-amount">
+                      {scholarship.amount}
                     </strong>
                   </div>
-                </div>
 
-                {/* REMINDER INFORMATION */}
+                  <div className="saved-date-section">
+                    <div className="saved-date-item">
+                      <span>Application deadline</span>
+                      <strong>{scholarship.deadline}</strong>
+                    </div>
 
-                <div className="saved-reminder-box">
-                  <h4>Reminder information</h4>
-
-                  <div className="saved-reminder-row">
-                    <span>7 Days Before Deadline</span>
-                    <span className="reminder-status scheduled">
-                      {scholarship.reminder7 || "Scheduled"}
-                    </span>
+                    <div className="saved-date-item">
+                      <span>Eligibility status</span>
+                      <strong>{scholarship.eligibilityStatus}</strong>
+                    </div>
                   </div>
 
-                  <div className="saved-reminder-row">
-                    <span>2 Days Before Deadline</span>
-                    <span className="reminder-status pending">
-                      {scholarship.reminder2 || "Pending"}
-                    </span>
+                  <div className="saved-reminder-box">
+                    <h4>Reminder information</h4>
+
+                    <p>
+                      View your scheduled reminder status in the
+                      Reminders section.
+                    </p>
+                  </div>
+
+                  <div className="saved-card-actions">
+                    <button
+                      className="saved-view-button"
+                      onClick={() =>
+                        setSelectedScholarship(scholarship)
+                      }
+                    >
+                      View details
+                    </button>
+
+                    <button
+                      className="saved-remove-button"
+                      disabled={removingId === scholarship.id}
+                      onClick={() =>
+                        removeScholarship(scholarship.id)
+                      }
+                    >
+                      {removingId === scholarship.id
+                        ? "Removing..."
+                        : "Remove from saved"}
+                    </button>
                   </div>
                 </div>
+              ))
+            ) : (
+              <div className="saved-empty-state">
+                <Bookmark size={42} />
 
-                {/* ACTION BUTTONS */}
+                <h3>
+                  {searchTerm
+                    ? "No matching scholarships found"
+                    : "No saved scholarships yet"}
+                </h3>
 
-                <div className="saved-card-actions">
-                  <button
-                    className="saved-view-button"
-                    onClick={() => setSelectedScholarship(scholarship)}
-                  >
-                    View details
-                  </button>
+                <p>
+                  {searchTerm
+                    ? "Try another scholarship name or provider."
+                    : "Explore scholarships and save opportunities you are interested in."}
+                </p>
 
-                  <button
-                    className="saved-remove-button"
-                    onClick={() => removeScholarship(scholarship.id)}
-                  >
-                    Remove from saved
-                  </button>
-                </div>
+                <Link to="/explore">
+                  Explore Scholarships
+                </Link>
               </div>
-            ))
-          ) : (
+            )}
 
-            /* EMPTY STATE */
-
-            <div className="saved-empty-state">
-              <Bookmark size={42} />
-
-              <h3>
-                {searchTerm
-                  ? "No matching scholarships found"
-                  : "No saved scholarships yet"}
-              </h3>
-
-              <p>
-                {searchTerm
-                  ? "Try another scholarship name or provider."
-                  : "Explore scholarships and save opportunities you are interested in."}
-              </p>
-
-              <Link to="/explore">
-                Explore Scholarships
-              </Link>
-            </div>
-          )}
-        </div>
+          </div>
+        )}
       </main>
-
-      {/* VIEW DETAILS MODAL */}
 
       {selectedScholarship && (
         <div
@@ -275,14 +364,25 @@ function SavedScholarships() {
             <div className="saved-modal-info">
               <div>
                 <CalendarDays size={18} />
-
                 <span>Application deadline</span>
-
-                <strong>
-                  {selectedScholarship.deadline}
-                </strong>
+                <strong>{selectedScholarship.deadline}</strong>
               </div>
             </div>
+
+            <p>
+              Verification status:{" "}
+              {selectedScholarship.verificationStatus}
+            </p>
+
+            {selectedScholarship.officialUrl && (
+              <a
+                href={selectedScholarship.officialUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Official application website
+              </a>
+            )}
 
             <button
               className="saved-view-button modal-done"

@@ -7,7 +7,9 @@ import {
   ExternalLink,
   FileText,
   RefreshCw,
-  AlertCircle
+  AlertCircle,
+  CheckCircle2,
+  ShieldCheck,
 } from "lucide-react";
 
 import api from "../api/axios";
@@ -18,13 +20,69 @@ function formatDate(value) {
 
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) return value;
+  if (Number.isNaN(date.getTime())) {
+    return String(value);
+  }
 
   return date.toLocaleDateString("en-IN", {
     day: "numeric",
     month: "long",
-    year: "numeric"
+    year: "numeric",
   });
+}
+
+function formatValue(value) {
+  if (value === null || value === undefined || value === "") {
+    return "Not specified";
+  }
+
+  if (typeof value === "boolean") {
+    return value ? "Yes" : "No";
+  }
+
+  if (typeof value === "object") {
+    return JSON.stringify(value);
+  }
+
+  return String(value).replaceAll("_", " ");
+}
+
+function formatAmount(value) {
+  if (value === null || value === undefined || value === "") {
+    return "Not specified";
+  }
+
+  if (typeof value === "number") {
+    return `₹${value.toLocaleString("en-IN")}`;
+  }
+
+  return String(value);
+}
+
+function getArray(data, keys = []) {
+  if (Array.isArray(data)) return data;
+
+  if (data && typeof data === "object") {
+    for (const key of keys) {
+      if (Array.isArray(data[key])) {
+        return data[key];
+      }
+    }
+  }
+
+  return [];
+}
+
+function getOfficialUrl(value) {
+  try {
+    const url = new URL(value || "");
+
+    return ["http:", "https:"].includes(url.protocol)
+      ? url.href
+      : "";
+  } catch {
+    return "";
+  }
 }
 
 function ScholarshipDetails() {
@@ -32,35 +90,38 @@ function ScholarshipDetails() {
   const navigate = useNavigate();
 
   const [scholarship, setScholarship] = useState(null);
+  const [criteria, setCriteria] = useState([]);
   const [documents, setDocuments] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [criteriaError, setCriteriaError] = useState("");
+  const [documentsError, setDocumentsError] = useState("");
+
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
 
     const fetchScholarshipDetails = async () => {
+      setLoading(true);
+      setError("");
+      setCriteriaError("");
+      setDocumentsError("");
+
+      setScholarship(null);
+      setCriteria([]);
+      setDocuments([]);
+
       try {
-        setLoading(true);
-        setError("");
-
-        setScholarship(null);
-        setDocuments([]);
-
-        const [detailsResult, documentsResult] =
-          await Promise.allSettled([
-            api.get(`scholarships/${id}/`),
-            api.get(`scholarships/${id}/documents/`)
-          ]);
+        // Fetch main scholarship information.
+        const detailsResult = await api.get(
+          `scholarships/${id}/`
+        );
 
         if (!active) return;
 
-        if (detailsResult.status === "rejected") {
-          throw detailsResult.reason;
-        }
-
-        const responseData = detailsResult.value.data;
+        const responseData = detailsResult.data;
 
         const scholarshipData =
           responseData?.scholarship || responseData;
@@ -70,11 +131,16 @@ function ScholarshipDetails() {
           typeof scholarshipData !== "object" ||
           Array.isArray(scholarshipData)
         ) {
-          throw new Error("Invalid scholarship information received.");
+          throw new Error(
+            "Invalid scholarship information received."
+          );
         }
 
         setScholarship({
-          id: scholarshipData.scholarship_id || id,
+          id:
+            scholarshipData.scholarship_id ||
+            scholarshipData.id ||
+            id,
 
           name:
             scholarshipData.scholarship_name ||
@@ -86,13 +152,15 @@ function ScholarshipDetails() {
             scholarshipData.provider ||
             "Provider not specified",
 
-          amount:
-            scholarshipData.amount ?? "Not specified",
+          amount: scholarshipData.amount,
 
-          status:
+          scholarshipStatus:
             scholarshipData.scholarship_status ||
-            scholarshipData.status ||
             "Status not specified",
+
+          verificationStatus:
+            scholarshipData.verification_status ||
+            "Status unavailable",
 
           description:
             scholarshipData.description ||
@@ -100,12 +168,10 @@ function ScholarshipDetails() {
 
           category:
             scholarshipData.applicable_category ||
-            scholarshipData.category ||
             "Not specified",
 
           course:
             scholarshipData.eligible_course ||
-            scholarshipData.course ||
             "Not specified",
 
           academicRequirement:
@@ -113,39 +179,61 @@ function ScholarshipDetails() {
             "Not specified",
 
           incomeLimit:
-            scholarshipData.income_limit ??
-            "Not specified",
+            scholarshipData.income_limit,
 
           deadline:
             scholarshipData.deadline || null,
 
           officialWebsite:
-            scholarshipData.official_app_url || ""
+            scholarshipData.official_app_url || "",
         });
 
-        if (documentsResult.status === "fulfilled") {
-          const documentData = documentsResult.value.data;
+        // Fetch criteria and documents independently.
+        const [criteriaResult, documentsResult] =
+          await Promise.allSettled([
+            api.get(`scholarships/${id}/criteria/`),
+            api.get(`scholarships/${id}/documents/`),
+          ]);
 
-          const documentList = Array.isArray(documentData)
-            ? documentData
-            : documentData?.documents ||
-              documentData?.results ||
-              [];
+        if (!active) return;
 
-          setDocuments(documentList);
+        // Eligibility criteria.
+        if (criteriaResult.status === "fulfilled") {
+          const criteriaData = getArray(
+            criteriaResult.value.data,
+            ["criteria", "results"]
+          );
+
+          setCriteria(criteriaData);
         } else {
-          // Scholarship details can still be displayed
-          // if the documents endpoint is unavailable.
-          setDocuments([]);
+          setCriteriaError(
+            criteriaResult.reason?.response?.data?.detail ||
+              "Eligibility criteria are currently unavailable."
+          );
+        }
+
+        // Required documents.
+        if (documentsResult.status === "fulfilled") {
+          const documentsData = getArray(
+            documentsResult.value.data,
+            ["documents", "results"]
+          );
+
+          setDocuments(documentsData);
+        } else {
+          setDocumentsError(
+            documentsResult.reason?.response?.data?.detail ||
+              "Required document information is currently unavailable."
+          );
         }
       } catch (err) {
         if (!active) return;
 
         setError(
           err.response?.data?.detail ||
-          err.response?.data?.message ||
-          err.message ||
-          "Unable to load scholarship details."
+            err.response?.data?.message ||
+            err.message ||
+            "Unable to load scholarship details."
         );
       } finally {
         if (active) {
@@ -164,31 +252,29 @@ function ScholarshipDetails() {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, refreshKey]);
 
-  const officialUrl = (() => {
-    try {
-      const url = new URL(scholarship?.officialWebsite || "");
+  const officialUrl = getOfficialUrl(
+    scholarship?.officialWebsite
+  );
 
-      return ["http:", "https:"].includes(url.protocol)
-        ? url.href
-        : "";
-    } catch {
-      return "";
-    }
-  })();
-
+  // Loading screen.
   if (loading) {
     return (
       <div className="scholarship-details-page">
         <div className="scholarship-loading">
-          <RefreshCw className="scholarship-spinner" size={28} />
+          <RefreshCw
+            className="scholarship-spinner"
+            size={28}
+          />
+
           <p>Loading scholarship details...</p>
         </div>
       </div>
     );
   }
 
+  // Error screen.
   if (error || !scholarship) {
     return (
       <div className="scholarship-not-found">
@@ -200,6 +286,15 @@ function ScholarshipDetails() {
           {error || "Scholarship information is unavailable."}
         </p>
 
+        <button
+          onClick={() =>
+            setRefreshKey((previous) => previous + 1)
+          }
+        >
+          <RefreshCw size={16} />
+          Try again
+        </button>
+
         <button onClick={() => navigate("/explore")}>
           Back to scholarships
         </button>
@@ -210,6 +305,8 @@ function ScholarshipDetails() {
   return (
     <div className="scholarship-details-page">
 
+      {/* BACK BUTTON */}
+
       <button
         className="scholarship-back-button"
         onClick={() => navigate(-1)}
@@ -218,8 +315,9 @@ function ScholarshipDetails() {
         Back to scholarships
       </button>
 
-      <section className="scholarship-hero-card">
+      {/* SCHOLARSHIP HEADER */}
 
+      <section className="scholarship-hero-card">
         <div className="scholarship-identity">
 
           <div className="scholarship-logo">
@@ -228,29 +326,27 @@ function ScholarshipDetails() {
 
           <div>
             <span className="scholarship-active">
-              {scholarship.status}
+              {scholarship.scholarshipStatus}
             </span>
 
             <h1>{scholarship.name}</h1>
 
             <p>{scholarship.provider}</p>
           </div>
-
         </div>
 
         <div className="scholarship-value">
           <span>Scholarship value</span>
+
           <h2>
-            {typeof scholarship.amount === "number"
-              ? `₹${scholarship.amount.toLocaleString("en-IN")}`
-              : scholarship.amount}
+            {formatAmount(scholarship.amount)}
           </h2>
         </div>
-
       </section>
 
-      <section className="scholarship-information-card">
+      {/* SCHOLARSHIP INFORMATION */}
 
+      <section className="scholarship-information-card">
         <h2>Scholarship information</h2>
 
         <p className="scholarship-description">
@@ -260,36 +356,57 @@ function ScholarshipDetails() {
         <div className="scholarship-info-grid">
 
           <div>
+            <span>Verification status</span>
+
+            <strong>
+              <ShieldCheck size={15} />
+              {" "}{formatValue(scholarship.verificationStatus)}
+            </strong>
+          </div>
+
+          <div>
             <span>Applicable category</span>
-            <strong>{scholarship.category}</strong>
+
+            <strong>
+              {formatValue(scholarship.category)}
+            </strong>
           </div>
 
           <div>
             <span>Eligible course</span>
-            <strong>{scholarship.course}</strong>
+
+            <strong>
+              {formatValue(scholarship.course)}
+            </strong>
           </div>
 
           <div>
             <span>Academic requirement</span>
-            <strong>{scholarship.academicRequirement}</strong>
+
+            <strong>
+              {formatValue(scholarship.academicRequirement)}
+            </strong>
           </div>
 
           <div>
             <span>Annual income limit</span>
+
             <strong>
-              {typeof scholarship.incomeLimit === "number"
-                ? `₹${scholarship.incomeLimit.toLocaleString("en-IN")}`
-                : scholarship.incomeLimit}
+              {formatAmount(scholarship.incomeLimit)}
             </strong>
           </div>
 
           <div>
             <span>Application deadline</span>
-            <strong>{formatDate(scholarship.deadline)}</strong>
+
+            <strong>
+              {formatDate(scholarship.deadline)}
+            </strong>
           </div>
 
           <div>
             <span>Official application URL</span>
+
             <strong className="scholarship-url">
               {officialUrl || "Not available"}
             </strong>
@@ -305,19 +422,97 @@ function ScholarshipDetails() {
             className="scholarship-official-button"
           >
             Visit Official Scholarship Website
+
             <ExternalLink size={19} />
           </a>
         )}
-
       </section>
 
-      <section className="scholarship-documents-card">
+      {/* ELIGIBILITY CRITERIA */}
 
+      <section className="scholarship-documents-card">
+        <h2>Eligibility criteria</h2>
+
+        <p>
+          Criteria associated with this scholarship
+        </p>
+
+        {criteriaError ? (
+          <p>{criteriaError}</p>
+        ) : criteria.length > 0 ? (
+          <div className="scholarship-document-list">
+
+            {criteria.map((item, index) => (
+              <div
+                className="scholarship-document-item"
+                key={
+                  item.criteria_id ||
+                  item.id ||
+                  index
+                }
+              >
+                <div className="document-icon">
+                  <CheckCircle2 size={22} />
+                </div>
+
+                <div className="document-information">
+                  <strong>
+                    {formatValue(item.criteria_name)}
+                  </strong>
+
+                  <span>
+                    Type: {formatValue(item.criteria_type)}
+                  </span>
+
+                  {item.state && (
+                    <span>
+                      State: {formatValue(item.state)}
+                    </span>
+                  )}
+
+                  {item.comparison_operator && (
+                    <span>
+                      Condition:{" "}
+                      {formatValue(item.comparison_operator)}
+                    </span>
+                  )}
+
+                  {item.criteria_value !== undefined && (
+                    <span>
+                      Required value:{" "}
+                      {formatValue(item.criteria_value)}
+                    </span>
+                  )}
+                </div>
+
+                <span className="document-type">
+                  {item.is_mandatory
+                    ? "Mandatory"
+                    : "Optional"}
+                </span>
+              </div>
+            ))}
+
+          </div>
+        ) : (
+          <p className="scholarship-no-documents">
+            No eligibility criteria are currently available.
+          </p>
+        )}
+      </section>
+
+      {/* REQUIRED DOCUMENTS */}
+
+      <section className="scholarship-documents-card">
         <h2>Required documents</h2>
 
-        <p>Documents associated with this scholarship</p>
+        <p>
+          Documents associated with this scholarship
+        </p>
 
-        {documents.length > 0 ? (
+        {documentsError ? (
+          <p>{documentsError}</p>
+        ) : documents.length > 0 ? (
           <div className="scholarship-document-list">
 
             {documents.map((document, index) => {
@@ -329,19 +524,17 @@ function ScholarshipDetails() {
 
               const documentDescription =
                 document.description ||
-                document.details ||
                 "No additional information available.";
-
-              const documentType =
-                document.document_type ||
-                document.type ||
-                document.requirement ||
-                "Not specified";
 
               return (
                 <div
                   className="scholarship-document-item"
-                  key={document.id || document.document_id || index}
+                  key={
+                    document.required_doc_id ||
+                    document.document_id ||
+                    document.id ||
+                    index
+                  }
                 >
                   <div className="document-icon">
                     <FileText size={22} />
@@ -349,15 +542,14 @@ function ScholarshipDetails() {
 
                   <div className="document-information">
                     <strong>{documentName}</strong>
+
                     <span>{documentDescription}</span>
                   </div>
 
-                  <span
-                    className={`document-type ${
-                      String(documentType).toLowerCase()
-                    }`}
-                  >
-                    {String(documentType).replaceAll("_", " ")}
+                  <span className="document-type">
+                    {document.is_mandatory
+                      ? "Mandatory"
+                      : "Optional"}
                   </span>
                 </div>
               );
@@ -369,11 +561,13 @@ function ScholarshipDetails() {
             No document information is currently available.
           </p>
         )}
-
       </section>
+
+      {/* DISCLAIMER */}
 
       <div className="scholarship-disclaimer">
         <strong>Preliminary information only.</strong>
+
         {" "}Please verify current eligibility, deadlines and
         document requirements with the official scholarship authority.
       </div>

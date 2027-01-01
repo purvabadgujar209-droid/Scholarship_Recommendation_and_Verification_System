@@ -18,15 +18,12 @@ import {
 import api from "../api/axios";
 import "./Dashboard.css";
 
-// Handles API responses containing arrays.
-const getArray = (value, possibleKeys = []) => {
+const getArray = (value, keys = []) => {
   if (Array.isArray(value)) return value;
 
   if (value && typeof value === "object") {
-    for (const key of possibleKeys) {
-      if (Array.isArray(value[key])) {
-        return value[key];
-      }
+    for (const key of keys) {
+      if (Array.isArray(value[key])) return value[key];
     }
   }
 
@@ -41,7 +38,6 @@ function Dashboard() {
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
 
-  // Fetch dashboard information from backend.
   useEffect(() => {
     let isMounted = true;
 
@@ -78,38 +74,27 @@ function Dashboard() {
   }, [refreshKey]);
 
   const data = dashboardData || {};
-
   const user = data.user || {};
   const profile = data.profile || {};
   const stats = data.stats || {};
   const profileStrength = data.profile_strength || {};
 
-  const recommendations = getArray(
-    data.top_recommendations,
-    ["recommendations", "results"]
-  );
+  const recommendations = getArray(data.top_recommendations, [
+    "recommendations",
+    "results",
+  ]);
 
-  const reminders = getArray(
-    data.reminders,
-    ["reminders", "results"]
-  );
+  const reminders = getArray(data.reminders, [
+    "reminders",
+    "results",
+  ]);
 
-  const upcomingDeadlines = getArray(
-    data.upcoming_deadlines,
-    ["deadlines", "results"]
-  );
-
-  const deadlineItems =
-    reminders.length > 0 ? reminders : upcomingDeadlines;
-
-  // Student name.
   const studentName =
     user.name ||
     user.full_name ||
     [user.first_name, user.last_name].filter(Boolean).join(" ") ||
     "Student";
 
-  // Date formatting.
   const formatDate = (value) => {
     if (!value) return "Date not available";
 
@@ -129,7 +114,6 @@ function Dashboard() {
   const getInitial = (name) =>
     name ? String(name).charAt(0).toUpperCase() : "S";
 
-  // Profile checklist.
   const rawChecklist = profileStrength.checklist;
 
   const checklist = Array.isArray(rawChecklist)
@@ -178,9 +162,7 @@ function Dashboard() {
   ).length;
 
   const calculatedPercentage = checklist.length
-    ? Math.round(
-        (completedItems / checklist.length) * 100
-      )
+    ? Math.round((completedItems / checklist.length) * 100)
     : 0;
 
   const percentage = Math.min(
@@ -193,12 +175,12 @@ function Dashboard() {
     )
   );
 
-  // Eligible recommendations.
-  const eligibleCount = recommendations.filter(
-    (item) => item.eligibility_status === "eligible"
-  ).length;
+  const eligibleCount =
+    stats.eligible ??
+    recommendations.filter(
+      (item) => item.eligibility_status === "eligible"
+    ).length;
 
-  // Dashboard statistics.
   const dashboardStats = [
     {
       label: "Recommended",
@@ -209,10 +191,17 @@ function Dashboard() {
     },
     {
       label: "Eligible",
-      value: stats.eligible ?? eligibleCount,
+      value: eligibleCount,
       description: "Based on your profile",
       icon: <CircleCheck />,
       color: "green-bg",
+    },
+    {
+      label: "Needs review",
+      value: stats.needs_review ?? 0,
+      description: "Require further checking",
+      icon: <ShieldCheck />,
+      color: "purple-bg",
     },
     {
       label: "Saved",
@@ -223,15 +212,13 @@ function Dashboard() {
     },
     {
       label: "Upcoming deadlines",
-      value:
-        stats.upcoming_deadlines ?? deadlineItems.length,
-      description: "Upcoming opportunities",
+      value: stats.upcoming_deadlines ?? 0,
+      description: "Important scholarship dates",
       icon: <CalendarDays />,
       color: "purple-bg",
     },
   ];
 
-  // Loading state.
   if (loading) {
     return (
       <div className="dashboard-content">
@@ -242,24 +229,16 @@ function Dashboard() {
 
   return (
     <div className="dashboard-content" id="dashboard">
-
-      {/* Error message */}
       {error && (
         <div className="no-results">
           <p>{error}</p>
-
-          <button
-            onClick={() =>
-              setRefreshKey((key) => key + 1)
-            }
-          >
+          <button onClick={() => setRefreshKey((key) => key + 1)}>
             <RefreshCw size={16} />
             Try again
           </button>
         </div>
       )}
 
-      {/* Welcome section */}
       <section className="welcome-section">
         <span className="welcome-date">
           {formatDate(data.today || new Date())}
@@ -272,7 +251,6 @@ function Dashboard() {
         </p>
       </section>
 
-      {/* Statistics */}
       <section className="stats-grid">
         {dashboardStats.map((item) => (
           <div className="stat-card" key={item.label}>
@@ -289,10 +267,7 @@ function Dashboard() {
         ))}
       </section>
 
-      {/* Recommendations and profile */}
       <section className="dashboard-columns">
-
-        {/* Top recommendations */}
         <div
           className="dashboard-card recommendations-card"
           id="recommendations"
@@ -303,9 +278,7 @@ function Dashboard() {
               <p>Scholarships ranked for your profile</p>
             </div>
 
-            <button
-              onClick={() => navigate("/recommended")}
-            >
+            <button onClick={() => navigate("/recommended")}>
               View all <ArrowRight size={17} />
             </button>
           </div>
@@ -360,8 +333,7 @@ function Dashboard() {
 
                       <div className="scholarship-meta">
                         <strong>
-                          {item.amount ??
-                            "Amount not available"}
+                          {item.amount ?? "Amount not available"}
                         </strong>
 
                         <span>
@@ -375,11 +347,9 @@ function Dashboard() {
                       <strong>
                         {item.match_score != null
                           ? `${item.match_score}%`
-                          : item.eligibility_status ===
-                            "eligible"
+                          : item.eligibility_status === "eligible"
                           ? "Eligible"
-                          : item.eligibility_status ===
-                            "not_eligible"
+                          : item.eligibility_status === "not_eligible"
                           ? "Not eligible"
                           : "Review"}
                       </strong>
@@ -397,7 +367,6 @@ function Dashboard() {
           </div>
         </div>
 
-        {/* Profile strength */}
         <div
           className="dashboard-card profile-card"
           id="profile"
@@ -409,9 +378,7 @@ function Dashboard() {
             </div>
 
             <span className="attention-badge">
-              {percentage === 100
-                ? "Complete"
-                : "Needs attention"}
+              {percentage === 100 ? "Complete" : "Needs attention"}
             </span>
           </div>
 
@@ -455,19 +422,11 @@ function Dashboard() {
             </div>
           </div>
 
-          <div
-            className="profile-checklist"
-            id="eligibility"
-          >
+          <div className="profile-checklist" id="eligibility">
             {checklist.map((item, index) => (
               <div key={`${item.name}-${index}`}>
                 <span>
-                  {item.complete ? (
-                    <CircleCheck />
-                  ) : (
-                    <Clock />
-                  )}
-
+                  {item.complete ? <CircleCheck /> : <Clock />}
                   {item.name}
                 </span>
 
@@ -478,9 +437,7 @@ function Dashboard() {
                       : "incomplete-text"
                   }
                 >
-                  {item.complete
-                    ? "Complete"
-                    : "Incomplete"}
+                  {item.complete ? "Complete" : "Incomplete"}
                 </strong>
               </div>
             ))}
@@ -495,10 +452,7 @@ function Dashboard() {
         </div>
       </section>
 
-      {/* Deadlines and quick actions */}
       <section className="dashboard-columns lower-columns">
-
-        {/* Deadline reminders */}
         <div className="dashboard-card deadline-card">
           <div className="card-heading">
             <div>
@@ -512,10 +466,13 @@ function Dashboard() {
           </div>
 
           <div className="reminder-list">
-            {deadlineItems.length > 0 ? (
-              deadlineItems.map((item, index) => {
+            {reminders.length > 0 ? (
+              reminders.map((item, index) => {
                 const dateValue =
-                  item.deadline || item.scheduled_for;
+                  item.deadline ||
+                  item.scheduled_at ||
+                  item.scheduled_for ||
+                  item.reminder_date;
 
                 const date = dateValue
                   ? new Date(dateValue)
@@ -542,19 +499,17 @@ function Dashboard() {
                     >
                       <strong>
                         {validDate
-                          ? date.toLocaleDateString(
-                              "en-IN",
-                              { day: "2-digit" }
-                            )
+                          ? date.toLocaleDateString("en-IN", {
+                              day: "2-digit",
+                            })
                           : "--"}
                       </strong>
 
                       <span>
                         {validDate
-                          ? date.toLocaleDateString(
-                              "en-IN",
-                              { month: "short" }
-                            )
+                          ? date.toLocaleDateString("en-IN", {
+                              month: "short",
+                            })
                           : "Date"}
                       </span>
                     </div>
@@ -562,11 +517,19 @@ function Dashboard() {
                     <div className="reminder-info">
                       <h4>
                         {item.scholarship_name ||
+                          item.scholarship?.scholarship_name ||
                           item.name ||
                           "Scholarship"}
                       </h4>
 
                       <p>{formatDate(dateValue)}</p>
+
+                      {item.reminder_days_before != null && (
+                        <p>
+                          {item.reminder_days_before} days before
+                          deadline
+                        </p>
+                      )}
                     </div>
 
                     <span
@@ -587,7 +550,6 @@ function Dashboard() {
           </div>
         </div>
 
-        {/* Quick actions */}
         <div className="dashboard-card quick-actions-card">
           <div className="card-heading">
             <div>
@@ -606,9 +568,7 @@ function Dashboard() {
 
             <span>
               <strong>Find scholarships</strong>
-              <small>
-                Browse verified opportunities
-              </small>
+              <small>Browse verified opportunities</small>
             </span>
 
             <ArrowRight />
@@ -624,9 +584,7 @@ function Dashboard() {
 
             <span>
               <strong>Check eligibility</strong>
-              <small>
-                Review profile comparisons
-              </small>
+              <small>Review profile comparisons</small>
             </span>
 
             <ArrowRight />
@@ -642,9 +600,7 @@ function Dashboard() {
 
             <span>
               <strong>Update profile</strong>
-              <small>
-                Add your academic details
-              </small>
+              <small>Add your academic details</small>
             </span>
 
             <ArrowRight />
@@ -652,7 +608,6 @@ function Dashboard() {
         </div>
       </section>
 
-      {/* Footer */}
       <footer className="dashboard-footer">
         © 2026 ScholarSpot. Helping students find opportunities.
       </footer>

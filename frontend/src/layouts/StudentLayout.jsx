@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, Navigate } from "react-router-dom";
 
 import StudentSidebar from "./StudentSidebar";
 import StudentNavbar from "./StudentNavbar";
@@ -9,6 +9,29 @@ import "../App.css";
 
 function StudentLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Check access token
+  const accessToken =
+    localStorage.getItem("access") ||
+    sessionStorage.getItem("access");
+
+  // Get logged-in user
+  const storedUser =
+    localStorage.getItem("user") ||
+    sessionStorage.getItem("user");
+
+  let user = null;
+
+  try {
+    user = storedUser ? JSON.parse(storedUser) : null;
+  } catch {
+    user = null;
+  }
+
+  // Allow only Student users
+  if (!accessToken || user?.role !== "Student") {
+    return <Navigate to="/login" replace />;
+  }
 
   const openSidebar = () => {
     setSidebarOpen(true);
@@ -20,28 +43,18 @@ function StudentLayout() {
 
   return (
     <div className="student-layout">
-
-      {/* SIDEBAR */}
       <StudentSidebar
         isOpen={sidebarOpen}
         closeSidebar={closeSidebar}
       />
 
-      {/* MAIN CONTENT */}
       <div className="student-layout-main">
+        <StudentNavbar openSidebar={openSidebar} />
 
-        {/* NAVBAR */}
-        <StudentNavbar
-          openSidebar={openSidebar}
-        />
-
-        {/* CURRENT PAGE */}
         <main className="student-layout-content">
           <Outlet />
         </main>
-
       </div>
-
     </div>
   );
 }

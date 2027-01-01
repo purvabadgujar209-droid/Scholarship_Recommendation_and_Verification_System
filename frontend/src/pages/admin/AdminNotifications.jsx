@@ -1,4 +1,5 @@
-import { useState } from "react";
+
+import { useCallback, useEffect, useState } from "react";
 
 import {
   Bell,
@@ -8,105 +9,178 @@ import {
   Clock,
   AlertCircle,
   Search,
-  Settings,
-  X,
+  RefreshCw,
 } from "lucide-react";
 
+import api from "../../api/axios";
 import "./AdminNotifications.css";
 
-function AdminNotifications() {
-  const [searchTerm, setSearchTerm] = useState("");
-  const [filterStatus, setFilterStatus] = useState("All");
+function formatDate(value) {
+  if (!value) return "—";
 
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const date = new Date(value);
 
-  const defaultSettings = {
-    day14: true,
-    day7: true,
-    day2: true,
-    email: true,
-    website: true,
-  };
+  if (Number.isNaN(date.getTime())) return value;
 
-  const [reminderSettings, setReminderSettings] = useState(() => {
-    try {
-      const saved = localStorage.getItem("scholarspot_reminder_settings");
-      return saved ? { ...defaultSettings, ...JSON.parse(saved) } : defaultSettings;
-    } catch {
-      return defaultSettings;
-    }
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
   });
+}
 
-  const [reminders] = useState([
-    {
-      id: 1,
-      student: "Aarav Sharma",
-      scholarship: "HDFC Bank Parivartan ECSS",
-      deadline: "2027-01-15",
-      reminder: "14 Days Before",
-      method: "Email",
-      status: "Sent",
-    },
-    {
-      id: 2,
-      student: "Priya Patil",
-      scholarship: "Central Sector Scholarship",
-      deadline: "2026-12-31",
-      reminder: "7 Days Before",
-      method: "Website",
-      status: "Scheduled",
-    },
-    {
-      id: 3,
-      student: "Rahul Verma",
-      scholarship: "Post Matric Scholarship",
-      deadline: "2026-12-25",
-      reminder: "2 Days Before",
-      method: "Email",
-      status: "Sent",
-    },
-    {
-      id: 4,
-      student: "Sneha Joshi",
-      scholarship: "Merit Scholarship",
-      deadline: "2027-01-20",
-      reminder: "14 Days Before",
-      method: "Website",
-      status: "Failed",
-    },
-  ]);
+function getText(value) {
+  if (value === null || value === undefined || value === "") {
+    return "—";
+  }
 
-  const filteredReminders = reminders.filter((item) => {
-    const matchesSearch =
-      item.student.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.scholarship.toLowerCase().includes(searchTerm.toLowerCase());
-
-    const matchesStatus =
-      filterStatus === "All" || item.status === filterStatus;
-
-    return matchesSearch && matchesStatus;
-  });
-
-  const total = reminders.length;
-  const sent = reminders.filter((r) => r.status === "Sent").length;
-  const scheduled = reminders.filter((r) => r.status === "Scheduled").length;
-  const failed = reminders.filter((r) => r.status === "Failed").length;
-
-  const handleSettingChange = (key) => {
-    setReminderSettings((previous) => ({
-      ...previous,
-      [key]: !previous[key],
-    }));
-  };
-
-  const saveReminderSettings = () => {
-    localStorage.setItem(
-      "scholarspot_reminder_settings",
-      JSON.stringify(reminderSettings)
+  if (typeof value === "object") {
+    return (
+      value.name ||
+      value.full_name ||
+      value.email ||
+      value.scholarship_name ||
+      "—"
     );
+  }
 
-    setSettingsOpen(false);
-    alert("Reminder settings saved successfully!");
+  return String(value);
+}
+
+function AdminNotifications() {
+  const [reminders, setReminders] = useState([]);
+  const [stats, setStats] = useState({
+    total: 0,
+    pending: 0,
+    sent: 0,
+    failed: 0,
+    cancelled: 0,
+    expired: 0,
+  });
+
+  const [schedule, setSchedule] = useState(null);
+
+  const [searchTerm, setSearchTerm] = useState("");
+  const [filterStatus, setFilterStatus] = useState("all");
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+
+  const fetchNotifications = useCallback(async (showRefresh = false) => {
+    try {
+      if (showRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+
+      setError("");
+
+      const response = await api.get("admin/notifications/", {
+        params: {
+          search: searchTerm,
+          status: filterStatus,
+          page,
+          page_size: 10,
+        },
+      });
+
+      const data = response.data || {};
+
+      // Reminder history
+      const reminderRows = Array.isArray(data.results)
+        ? data.results
+        : Array.isArray(data.reminders)
+        ? data.reminders
+        : [];
+
+      setReminders(reminderRows);
+
+      // Statistics returned by the backend
+      setStats({
+        total: data.stats?.total ?? 0,
+        pending: data.stats?.pending ?? 0,
+        sent: data.stats?.sent ?? 0,
+        failed: data.stats?.failed ?? 0,
+        cancelled: data.stats?.cancelled ?? 0,
+        expired: data.stats?.expired ?? 0,
+      });
+
+      // Actual reminder schedule returned by the backend
+      setSchedule(data.schedule || null);
+
+      // Pagination
+      const totalRecords = data.count ?? reminderRows.length;
+      setTotalPages(Math.max(1, Math.ceil(totalRecords / 10)));
+    } catch (err) {
+      console.error("Error fetching admin notifications:", err);
+
+      setReminders([]);
+      setError(
+        err.response?.data?.detail ||
+          err.response?.data?.message ||
+          "Unable to load notifications. Please check the API connection."
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [searchTerm, filterStatus, page]);
+
+  useEffect(() => {
+    fetchNotifications();
+  }, [fetchNotifications]);
+
+  const handleSearch = (value) => {
+    setSearchTerm(value);
+    setPage(1);
+  };
+
+  const handleStatusChange = (value) => {
+    setFilterStatus(value);
+    setPage(1);
+  };
+
+  const getReminderLabel = (item) => {
+    const days =
+      item.reminder_days_before ??
+      item.reminder ??
+      null;
+
+    if (days === null) return "—";
+
+    if (typeof days === "string" && days.toLowerCase().includes("day")) {
+      return days;
+    }
+
+    return `${days} Days Before`;
+  };
+
+  const getMethod = (item) => {
+    return getText(item.method || item.delivery_method);
+  };
+
+  const getStatus = (item) => {
+    return String(
+      item.reminder_status || item.status || "pending"
+    ).toLowerCase();
+  };
+
+  const getStatusLabel = (status) => {
+    const labels = {
+      pending: "Pending",
+      scheduled: "Scheduled",
+      sent: "Sent",
+      failed: "Failed",
+      cancelled: "Cancelled",
+      expired: "Expired",
+    };
+
+    return labels[status] || status;
   };
 
   return (
@@ -129,10 +203,11 @@ function AdminNotifications() {
 
         <button
           className="reminder-settings-btn"
-          onClick={() => setSettingsOpen(true)}
+          onClick={() => fetchNotifications(true)}
+          disabled={refreshing}
         >
-          <Settings size={17} />
-          Reminder Settings
+          <RefreshCw size={17} />
+          {refreshing ? "Refreshing..." : "Refresh"}
         </button>
       </div>
 
@@ -147,7 +222,7 @@ function AdminNotifications() {
 
           <div>
             <p>Total Reminders</p>
-            <h2>{total}</h2>
+            <h2>{stats.total}</h2>
           </div>
         </div>
 
@@ -158,7 +233,7 @@ function AdminNotifications() {
 
           <div>
             <p>Sent</p>
-            <h2>{sent}</h2>
+            <h2>{stats.sent}</h2>
           </div>
         </div>
 
@@ -168,8 +243,8 @@ function AdminNotifications() {
           </div>
 
           <div>
-            <p>Scheduled</p>
-            <h2>{scheduled}</h2>
+            <p>Pending</p>
+            <h2>{stats.pending}</h2>
           </div>
         </div>
 
@@ -180,7 +255,7 @@ function AdminNotifications() {
 
           <div>
             <p>Failed</p>
-            <h2>{failed}</h2>
+            <h2>{stats.failed}</h2>
           </div>
         </div>
 
@@ -194,7 +269,7 @@ function AdminNotifications() {
           <div>
             <h2>Automatic Reminder Schedule</h2>
             <p>
-              Configured reminder intervals before scholarship deadlines.
+              Reminder schedule configured by the system.
             </p>
           </div>
 
@@ -203,25 +278,41 @@ function AdminNotifications() {
 
         <div className="reminder-intervals">
 
-          <div className="reminder-interval">
-            <h3>14 Days</h3>
-            <p>First reminder</p>
-            <span>{reminderSettings.day14 ? "Enabled" : "Disabled"}</span>
-          </div>
+          {schedule?.days_before?.length > 0 ? (
+            schedule.days_before.map((days, index) => (
+              <div className="reminder-interval" key={`${days}-${index}`}>
+                <h3>{days} Days</h3>
 
-          <div className="reminder-interval">
-            <h3>7 Days</h3>
-            <p>Second reminder</p>
-            <span>{reminderSettings.day7 ? "Enabled" : "Disabled"}</span>
-          </div>
+                <p>
+                  {index === 0
+                    ? "First reminder"
+                    : index === schedule.days_before.length - 1
+                    ? "Final reminder"
+                    : "Upcoming reminder"}
+                </p>
 
-          <div className="reminder-interval">
-            <h3>2 Days</h3>
-            <p>Final reminder</p>
-            <span>{reminderSettings.day2 ? "Enabled" : "Disabled"}</span>
-          </div>
+                <span>Configured</span>
+              </div>
+            ))
+          ) : (
+            <div className="reminder-interval">
+              <h3>Schedule unavailable</h3>
+              <p>No schedule information was returned.</p>
+              <span>Not available</span>
+            </div>
+          )}
 
         </div>
+
+        {schedule && (
+          <p className="reminder-schedule-note">
+            Delivery method: {getText(schedule.delivery_method)}
+            {" | "}
+            Website notifications:{" "}
+            {schedule.dashboard_available ? "Available" : "Not available"}
+          </p>
+        )}
+
       </div>
 
       {/* Reminder History */}
@@ -232,10 +323,12 @@ function AdminNotifications() {
           <div>
             <h2>Reminder History</h2>
             <p>
-              View and monitor scholarship reminder activity.
+              View and monitor actual scholarship reminder activity.
             </p>
           </div>
         </div>
+
+        {/* Search and Filter */}
 
         <div className="reminder-filters">
 
@@ -246,21 +339,25 @@ function AdminNotifications() {
               type="text"
               placeholder="Search student or scholarship..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => handleSearch(e.target.value)}
             />
           </div>
 
           <select
             value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
+            onChange={(e) => handleStatusChange(e.target.value)}
           >
-            <option value="All">All Status</option>
-            <option value="Sent">Sent</option>
-            <option value="Scheduled">Scheduled</option>
-            <option value="Failed">Failed</option>
+            <option value="all">All Status</option>
+            <option value="pending">Pending</option>
+            <option value="sent">Sent</option>
+            <option value="failed">Failed</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="expired">Expired</option>
           </select>
 
         </div>
+
+        {/* Reminder Table */}
 
         <div className="reminder-table-wrapper">
 
@@ -278,46 +375,66 @@ function AdminNotifications() {
             </thead>
 
             <tbody>
-              {filteredReminders.length > 0 ? (
-                filteredReminders.map((item) => (
-                  <tr key={item.id}>
 
-                    <td className="reminder-student">
-                      {item.student}
-                    </td>
+              {loading ? (
+                <tr>
+                  <td colSpan="6" className="reminder-empty">
+                    Loading notifications...
+                  </td>
+                </tr>
+              ) : error ? (
+                <tr>
+                  <td colSpan="6" className="reminder-empty">
+                    {error}
+                  </td>
+                </tr>
+              ) : reminders.length > 0 ? (
+                reminders.map((item) => {
+                  const status = getStatus(item);
+                  const method = getMethod(item);
 
-                    <td>{item.scholarship}</td>
+                  return (
+                    <tr key={item.id}>
 
-                    <td>
-                      {new Date(
-                        `${item.deadline}T00:00:00`
-                      ).toLocaleDateString("en-IN")}
-                    </td>
+                      <td className="reminder-student">
+                        {getText(item.student)}
+                      </td>
 
-                    <td>{item.reminder}</td>
+                      <td>
+                        {getText(item.scholarship)}
+                      </td>
 
-                    <td>
-                      <span className="reminder-method">
-                        {item.method === "Email" ? (
-                          <Mail size={15} />
-                        ) : (
-                          <Bell size={15} />
-                        )}
+                      <td>
+                        {formatDate(item.deadline)}
+                      </td>
 
-                        {item.method}
-                      </span>
-                    </td>
+                      <td>
+                        {getReminderLabel(item)}
+                      </td>
 
-                    <td>
-                      <span
-                        className={`reminder-status ${item.status.toLowerCase()}`}
-                      >
-                        {item.status}
-                      </span>
-                    </td>
+                      <td>
+                        <span className="reminder-method">
+                          {method.toLowerCase() === "email" ? (
+                            <Mail size={15} />
+                          ) : (
+                            <Bell size={15} />
+                          )}
 
-                  </tr>
-                ))
+                          {method}
+                        </span>
+                      </td>
+
+                      <td>
+                        <span
+                          className={`reminder-status ${status}`}
+                        >
+                          {getStatusLabel(status)}
+                        </span>
+                      </td>
+
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
                   <td colSpan="6" className="reminder-empty">
@@ -325,104 +442,42 @@ function AdminNotifications() {
                   </td>
                 </tr>
               )}
+
             </tbody>
 
           </table>
 
         </div>
-      </div>
 
-      {/* Reminder Settings Modal */}
+        {/* Pagination */}
 
-      {settingsOpen && (
-        <div
-          className="reminder-settings-overlay"
-          onClick={() => setSettingsOpen(false)}
-        >
-          <div
-            className="reminder-settings-modal"
-            onClick={(e) => e.stopPropagation()}
-          >
+        {!loading && !error && totalPages > 1 && (
+          <div className="reminder-pagination">
 
-            <div className="reminder-settings-header">
+            <button
+              onClick={() => setPage((previous) => Math.max(1, previous - 1))}
+              disabled={page === 1}
+            >
+              Previous
+            </button>
 
-              <div>
-                <h2>Reminder Settings</h2>
-                <p>
-                  Configure scholarship deadline notifications.
-                </p>
-              </div>
+            <span>
+              Page {page} of {totalPages}
+            </span>
 
-              <button
-                className="reminder-close-btn"
-                onClick={() => setSettingsOpen(false)}
-                aria-label="Close settings"
-              >
-                <X size={20} />
-              </button>
-
-            </div>
-
-            <div className="reminder-settings-content">
-
-              <h3>Reminder Intervals</h3>
-
-              {[
-                ["day14", "14 days before deadline"],
-                ["day7", "7 days before deadline"],
-                ["day2", "2 days before deadline"],
-              ].map(([key, label]) => (
-                <label className="reminder-setting-row" key={key}>
-                  <span>{label}</span>
-
-                  <input
-                    type="checkbox"
-                    checked={reminderSettings[key]}
-                    onChange={() => handleSettingChange(key)}
-                  />
-                </label>
-              ))}
-
-              <h3>Notification Methods</h3>
-
-              {[
-                ["email", "Email Notifications"],
-                ["website", "Website Notifications"],
-              ].map(([key, label]) => (
-                <label className="reminder-setting-row" key={key}>
-                  <span>{label}</span>
-
-                  <input
-                    type="checkbox"
-                    checked={reminderSettings[key]}
-                    onChange={() => handleSettingChange(key)}
-                  />
-                </label>
-              ))}
-
-            </div>
-
-            <div className="reminder-settings-actions">
-
-              <button
-                className="reminder-cancel-btn"
-                onClick={() => setSettingsOpen(false)}
-              >
-                Cancel
-              </button>
-
-              <button
-                className="reminder-save-btn"
-                onClick={saveReminderSettings}
-              >
-                Save Settings
-              </button>
-
-            </div>
+            <button
+              onClick={() =>
+                setPage((previous) => Math.min(totalPages, previous + 1))
+              }
+              disabled={page === totalPages}
+            >
+              Next
+            </button>
 
           </div>
-        </div>
-      )}
+        )}
+
+      </div>
 
     </div>
   );

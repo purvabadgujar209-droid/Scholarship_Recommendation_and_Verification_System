@@ -6,10 +6,10 @@ import {
   UserRound,
   ShieldCheck,
   LogOut,
-  X
+  X,
 } from "lucide-react";
 
-import api from "../api/axios";
+import api, { clearSession } from "../api/axios";
 import "./Settings.css";
 
 function Settings() {
@@ -17,16 +17,51 @@ function Settings() {
 
   const [activeTab, setActiveTab] = useState("profile");
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+
   const [loggingOut, setLoggingOut] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+
   const [message, setMessage] = useState("");
+  const [messageType, setMessageType] = useState("");
 
   const handleTabChange = (tab) => {
     setActiveTab(tab);
     setMessage("");
+    setMessageType("");
+  };
+
+  const getErrorMessage = (error, fallback) => {
+    const data = error.response?.data;
+
+    if (!data) return fallback;
+
+    if (typeof data === "string") return data;
+
+    const mainMessage = data.detail || data.error || data.message;
+
+    if (typeof mainMessage === "string") {
+      return mainMessage;
+    }
+
+    if (Array.isArray(mainMessage)) {
+      return mainMessage.join(" ");
+    }
+
+    if (data && typeof data === "object") {
+      for (const value of Object.values(data)) {
+        if (typeof value === "string") return value;
+
+        if (Array.isArray(value) && value.length > 0) {
+          return value.join(" ");
+        }
+      }
+    }
+
+    return fallback;
   };
 
   // LOGOUT
@@ -42,19 +77,18 @@ function Settings() {
     try {
       if (refreshToken) {
         await api.post("auth/logout/", {
-          refresh: refreshToken
+          refresh: refreshToken,
         });
       }
     } catch (error) {
-      console.error("Backend logout request failed:", error);
+      console.error(
+        "Backend logout request failed:",
+        error.response?.data || error.message
+      );
     } finally {
-      // Clear local authentication data
-      localStorage.removeItem("access");
-      localStorage.removeItem("refresh");
-      localStorage.removeItem("user");
+      clearSession();
 
-      sessionStorage.removeItem("access");
-      sessionStorage.removeItem("refresh");
+      localStorage.removeItem("user");
       sessionStorage.removeItem("user");
 
       setShowLogoutModal(false);
@@ -65,14 +99,25 @@ function Settings() {
   };
 
   // CHANGE PASSWORD
-  const handlePasswordSubmit = (e) => {
+  const handlePasswordSubmit = async (e) => {
     e.preventDefault();
+
+    if (changingPassword) return;
+
     setMessage("");
+    setMessageType("");
+
+    if (!currentPassword) {
+      setMessage("Please enter your current password.");
+      setMessageType("error");
+      return;
+    }
 
     if (newPassword.length < 8) {
       setMessage(
         "New password must contain at least 8 characters."
       );
+      setMessageType("error");
       return;
     }
 
@@ -80,17 +125,57 @@ function Settings() {
       setMessage(
         "New password and confirm password do not match."
       );
+      setMessageType("error");
       return;
     }
 
-    setMessage(
-      "Password validation successful. Password updating is not available yet because the backend change-password API has not been provided."
-    );
+    if (currentPassword === newPassword) {
+      setMessage(
+        "New password must be different from your current password."
+      );
+      setMessageType("error");
+      return;
+    }
+
+    try {
+      setChangingPassword(true);
+
+      await api.post("auth/change-password/", {
+        current_password: currentPassword,
+        new_password: newPassword,
+        confirm_password: confirmPassword,
+      });
+
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+
+      clearSession();
+
+      localStorage.removeItem("user");
+      sessionStorage.removeItem("user");
+
+      alert(
+        "Password changed successfully. Please log in again."
+      );
+
+      navigate("/login", { replace: true });
+    } catch (error) {
+      setMessage(
+        getErrorMessage(
+          error,
+          "Unable to change password. Please try again."
+        )
+      );
+
+      setMessageType("error");
+    } finally {
+      setChangingPassword(false);
+    }
   };
 
   return (
     <div className="settings-page">
-
       <section className="settings-content">
 
         {/* HEADING */}
@@ -113,6 +198,7 @@ function Settings() {
           <div className="settings-options">
 
             <button
+              type="button"
               className={`settings-option ${
                 activeTab === "profile" ? "selected" : ""
               }`}
@@ -123,6 +209,7 @@ function Settings() {
             </button>
 
             <button
+              type="button"
               className={`settings-option ${
                 activeTab === "password" ? "selected" : ""
               }`}
@@ -133,6 +220,7 @@ function Settings() {
             </button>
 
             <button
+              type="button"
               className="settings-option"
               onClick={() => setShowLogoutModal(true)}
             >
@@ -156,6 +244,7 @@ function Settings() {
                 </p>
 
                 <button
+                  type="button"
                   className="settings-primary-button"
                   onClick={() => navigate("/profile")}
                 >
@@ -189,9 +278,10 @@ function Settings() {
                       type="password"
                       id="currentPassword"
                       value={currentPassword}
-                      onChange={(e) =>
-                        setCurrentPassword(e.target.value)
-                      }
+                      onChange={(e) => {
+                        setCurrentPassword(e.target.value);
+                        setMessage("");
+                      }}
                       autoComplete="current-password"
                       required
                     />
@@ -206,9 +296,10 @@ function Settings() {
                       type="password"
                       id="newPassword"
                       value={newPassword}
-                      onChange={(e) =>
-                        setNewPassword(e.target.value)
-                      }
+                      onChange={(e) => {
+                        setNewPassword(e.target.value);
+                        setMessage("");
+                      }}
                       minLength={8}
                       autoComplete="new-password"
                       required
@@ -224,9 +315,10 @@ function Settings() {
                       type="password"
                       id="confirmPassword"
                       value={confirmPassword}
-                      onChange={(e) =>
-                        setConfirmPassword(e.target.value)
-                      }
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value);
+                        setMessage("");
+                      }}
                       minLength={8}
                       autoComplete="new-password"
                       required
@@ -234,7 +326,10 @@ function Settings() {
                   </div>
 
                   {message && (
-                    <div className="settings-password-message">
+                    <div
+                      className="settings-password-message"
+                      role="alert"
+                    >
                       {message}
                     </div>
                   )}
@@ -242,8 +337,11 @@ function Settings() {
                   <button
                     type="submit"
                     className="settings-primary-button"
+                    disabled={changingPassword}
                   >
-                    Validate Password
+                    {changingPassword
+                      ? "Updating password..."
+                      : "Change Password"}
                   </button>
 
                 </form>
@@ -252,7 +350,6 @@ function Settings() {
             )}
 
           </div>
-
         </div>
       </section>
 
@@ -261,7 +358,9 @@ function Settings() {
         <div
           className="settings-modal-overlay"
           onClick={() => {
-            if (!loggingOut) setShowLogoutModal(false);
+            if (!loggingOut) {
+              setShowLogoutModal(false);
+            }
           }}
         >
 
@@ -271,6 +370,7 @@ function Settings() {
           >
 
             <button
+              type="button"
               className="settings-modal-close"
               onClick={() => setShowLogoutModal(false)}
               aria-label="Close logout confirmation"
@@ -290,6 +390,7 @@ function Settings() {
             <div className="settings-modal-actions">
 
               <button
+                type="button"
                 className="settings-cancel-button"
                 onClick={() => setShowLogoutModal(false)}
                 disabled={loggingOut}
@@ -298,6 +399,7 @@ function Settings() {
               </button>
 
               <button
+                type="button"
                 className="settings-confirm-button"
                 onClick={confirmLogout}
                 disabled={loggingOut}

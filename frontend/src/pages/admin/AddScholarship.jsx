@@ -1,35 +1,118 @@
 
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, Save } from "lucide-react";
 
+import {
+  ArrowLeft,
+  Save,
+  AlertCircle,
+  CheckCircle,
+  LoaderCircle,
+} from "lucide-react";
+
+import api from "../../api/axios";
 import "./AddScholarship.css";
+
+function formatDate(value) {
+  if (!value) return "";
+  return String(value).slice(0, 10);
+}
+
+function getErrorMessage(error) {
+  const responseData = error.response?.data;
+
+  if (typeof responseData === "string") {
+    return responseData;
+  }
+
+  if (responseData && typeof responseData === "object") {
+    if (responseData.detail) return responseData.detail;
+    if (responseData.message) return responseData.message;
+
+    return Object.entries(responseData)
+      .map(([field, value]) => {
+        const message = Array.isArray(value)
+          ? value.join(", ")
+          : typeof value === "object" && value !== null
+            ? JSON.stringify(value)
+            : String(value);
+
+        return `${field.replaceAll("_", " ")}: ${message}`;
+      })
+      .join("\n");
+  }
+
+  return "Unable to connect to the server. Please try again.";
+}
 
 function AddScholarship() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Check whether the admin is editing an existing scholarship
   const existingScholarship = location.state?.scholarship;
+  const isEditing = Boolean(existingScholarship);
+
+  const scholarshipId =
+    existingScholarship?.scholarship_id ??
+    existingScholarship?.id;
 
   const [formData, setFormData] = useState({
-    name: existingScholarship?.name || "",
-    provider: existingScholarship?.provider || "",
-    type: existingScholarship?.type || "Government",
-    category: existingScholarship?.category || "Merit Based",
-    level: existingScholarship?.level || "Undergraduate",
-    amount: existingScholarship?.amount || "",
+    name:
+      existingScholarship?.name ||
+      existingScholarship?.scholarship_name ||
+      "",
+    provider:
+      existingScholarship?.provider ||
+      existingScholarship?.provider_name ||
+      "",
+    type:
+      existingScholarship?.type ||
+      existingScholarship?.scholarship_type ||
+      "Government",
+    category:
+      existingScholarship?.category ||
+      "Merit Based",
+    level:
+      existingScholarship?.level ||
+      existingScholarship?.eligible_course ||
+      "",
+    amount: existingScholarship?.amount ?? "",
     description: existingScholarship?.description || "",
-    minimumPercentage: existingScholarship?.minimumPercentage || "",
-    incomeLimit: existingScholarship?.incomeLimit || "",
-    eligibleCategory: existingScholarship?.eligibleCategory || "All Categories",
-    state: existingScholarship?.state || "All India",
-    startDate: existingScholarship?.startDate || "",
-    deadline: existingScholarship?.deadline || "",
-    applicationUrl: existingScholarship?.applicationUrl || "",
+    minimumPercentage:
+      existingScholarship?.minimumPercentage ??
+      existingScholarship?.minimum_percentage ??
+      "",
+    incomeLimit:
+      existingScholarship?.incomeLimit ??
+      existingScholarship?.income_limit ??
+      "",
+    eligibleCategory:
+      existingScholarship?.eligibleCategory ||
+      existingScholarship?.applicable_category ||
+      "All Categories",
+    state:
+      existingScholarship?.state ||
+      existingScholarship?.domicile_state ||
+      "",
+    startDate: formatDate(
+      existingScholarship?.startDate ||
+      existingScholarship?.start_date
+    ),
+    deadline: formatDate(existingScholarship?.deadline),
+    applicationUrl:
+      existingScholarship?.applicationUrl ||
+      existingScholarship?.official_app_url ||
+      "",
     documents: existingScholarship?.documents || "",
-    status: existingScholarship?.status || "Pending",
+    status:
+      existingScholarship?.status ||
+      existingScholarship?.scholarship_status ||
+      "Pending",
   });
+
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -38,39 +121,121 @@ function AddScholarship() {
       ...previous,
       [name]: value,
     }));
+
+    if (error) setError("");
+    if (success) setSuccess("");
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
-    const savedScholarships = JSON.parse(
-      localStorage.getItem("scholarspot_scholarships") || "[]"
-    );
+    if (saving) return;
 
-    const scholarshipData = {
-      ...formData,
-      id: existingScholarship?.id || Date.now(),
-    };
+    setError("");
+    setSuccess("");
 
-    let updatedScholarships;
-
-    if (existingScholarship) {
-      updatedScholarships = savedScholarships.map((item) =>
-        item.id === existingScholarship.id ? scholarshipData : item
+    if (isEditing && !scholarshipId) {
+      setError(
+        "Scholarship ID is missing. Cannot update this record."
       );
-    } else {
-      updatedScholarships = [
-        ...savedScholarships,
-        scholarshipData,
-      ];
+      return;
     }
 
-    localStorage.setItem(
-      "scholarspot_scholarships",
-      JSON.stringify(updatedScholarships)
-    );
+    // Validate percentage.
+    if (formData.minimumPercentage !== "") {
+      const percentage = Number(formData.minimumPercentage);
 
-    navigate("/admin/scholarships");
+      if (
+        !Number.isFinite(percentage) ||
+        percentage < 0 ||
+        percentage > 100
+      ) {
+        setError("Minimum percentage must be between 0 and 100.");
+        return;
+      }
+    }
+
+    // Validate income limit.
+    if (formData.incomeLimit !== "") {
+      const income = Number(formData.incomeLimit);
+
+      if (!Number.isFinite(income) || income < 0) {
+        setError("Annual family income limit cannot be negative.");
+        return;
+      }
+    }
+
+    // Validate scholarship amount.
+    const amount = Number(formData.amount);
+
+    if (!Number.isFinite(amount) || amount < 0) {
+      setError("Please enter a valid scholarship amount.");
+      return;
+    }
+
+    // Validate application URL.
+    if (formData.applicationUrl.trim()) {
+      try {
+        const url = new URL(formData.applicationUrl.trim());
+
+        if (!["http:", "https:"].includes(url.protocol)) {
+          setError("Please enter a valid HTTP or HTTPS application URL.");
+          return;
+        }
+      } catch {
+        setError("Please enter a valid application URL.");
+        return;
+      }
+    }
+
+    // Send only the backend fields already established
+    // for this scholarship serializer.
+    const payload = {
+      scholarship_name: formData.name.trim(),
+      provider_name: formData.provider.trim(),
+      description: formData.description.trim(),
+      applicable_category:
+        formData.eligibleCategory === "All Categories"
+          ? "All"
+          : formData.eligibleCategory,
+      amount: formData.amount,
+      deadline: formData.deadline,
+      income_limit: formData.incomeLimit || null,
+      eligible_course: formData.level.trim(),
+      official_app_url: formData.applicationUrl.trim(),
+    };
+
+    try {
+      setSaving(true);
+
+      if (isEditing) {
+        await api.put(
+          `scholarships/${scholarshipId}/update/`,
+          payload
+        );
+
+        setSuccess("Scholarship updated successfully.");
+      } else {
+        await api.post(
+          "scholarships/create/",
+          payload
+        );
+
+        setSuccess("Scholarship added successfully.");
+      }
+
+      navigate("/admin/scholarships", {
+        state: {
+          message: isEditing
+            ? "Scholarship updated successfully."
+            : "Scholarship added successfully.",
+        },
+      });
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -83,13 +248,14 @@ function AddScholarship() {
             type="button"
             className="back-to-scholarships"
             onClick={() => navigate("/admin/scholarships")}
+            disabled={saving}
           >
             <ArrowLeft size={17} />
             Back to Scholarships
           </button>
 
           <h1>
-            {existingScholarship ? "Edit Scholarship" : "Add Scholarship"}
+            {isEditing ? "Edit Scholarship" : "Add Scholarship"}
           </h1>
 
           <p>
@@ -98,9 +264,39 @@ function AddScholarship() {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="add-scholarship-form">
+      {/* API Messages */}
+      {error && (
+        <div
+          role="alert"
+          style={{
+            color: "#dc2626",
+            marginBottom: "16px",
+          }}
+        >
+          <AlertCircle size={18} />
+          <pre style={{ whiteSpace: "pre-wrap" }}>{error}</pre>
+        </div>
+      )}
 
-        {/* Section 1: Basic Information */}
+      {success && (
+        <div
+          role="status"
+          style={{
+            color: "#15803d",
+            marginBottom: "16px",
+          }}
+        >
+          <CheckCircle size={18} />
+          {success}
+        </div>
+      )}
+
+      <form
+        onSubmit={handleSubmit}
+        className="add-scholarship-form"
+      >
+
+        {/* Section 1 */}
         <section className="scholarship-form-section">
           <div className="form-section-heading">
             <h2>01. Basic Information</h2>
@@ -118,6 +314,7 @@ function AddScholarship() {
                 onChange={handleChange}
                 placeholder="Enter scholarship name"
                 required
+                maxLength={255}
               />
             </div>
 
@@ -139,6 +336,7 @@ function AddScholarship() {
                 name="type"
                 value={formData.type}
                 onChange={handleChange}
+                required
               >
                 <option value="Government">Government</option>
                 <option value="Private">Private</option>
@@ -151,6 +349,7 @@ function AddScholarship() {
                 name="category"
                 value={formData.category}
                 onChange={handleChange}
+                required
               >
                 <option value="Merit Based">Merit Based</option>
                 <option value="Need Based">Need Based</option>
@@ -161,17 +360,15 @@ function AddScholarship() {
             </div>
 
             <div className="form-group">
-              <label>Education Level *</label>
-              <select
+              <label>Education Level / Eligible Course *</label>
+              <input
+                type="text"
                 name="level"
                 value={formData.level}
                 onChange={handleChange}
-              >
-                <option value="School">School</option>
-                <option value="Undergraduate">Undergraduate</option>
-                <option value="Postgraduate">Postgraduate</option>
-                <option value="Doctoral">Doctoral</option>
-              </select>
+                placeholder="e.g. Undergraduate, MCA, Postgraduate"
+                required
+              />
             </div>
 
             <div className="form-group full-width">
@@ -189,7 +386,7 @@ function AddScholarship() {
           </div>
         </section>
 
-        {/* Section 2: Eligibility */}
+        {/* Section 2 */}
         <section className="scholarship-form-section">
           <div className="form-section-heading">
             <h2>02. Eligibility Criteria</h2>
@@ -254,7 +451,7 @@ function AddScholarship() {
           </div>
         </section>
 
-        {/* Section 3: Financial Details */}
+        {/* Section 3 */}
         <section className="scholarship-form-section">
           <div className="form-section-heading">
             <h2>03. Financial Details</h2>
@@ -265,18 +462,19 @@ function AddScholarship() {
             <div className="form-group">
               <label>Scholarship Amount *</label>
               <input
-                type="text"
+                type="number"
                 name="amount"
                 value={formData.amount}
                 onChange={handleChange}
-                placeholder="e.g. ₹20,000"
+                placeholder="e.g. 20000"
+                min="0"
                 required
               />
             </div>
           </div>
         </section>
 
-        {/* Section 4: Application Details */}
+        {/* Section 4 */}
         <section className="scholarship-form-section">
           <div className="form-section-heading">
             <h2>04. Application Details</h2>
@@ -331,7 +529,7 @@ function AddScholarship() {
           </div>
         </section>
 
-        {/* Section 5: Publishing */}
+        {/* Section 5 */}
         <section className="scholarship-form-section">
           <div className="form-section-heading">
             <h2>05. Publishing</h2>
@@ -358,13 +556,29 @@ function AddScholarship() {
             type="button"
             className="cancel-scholarship-btn"
             onClick={() => navigate("/admin/scholarships")}
+            disabled={saving}
           >
             Cancel
           </button>
 
-          <button type="submit" className="save-scholarship-btn">
-            <Save size={18} />
-            {existingScholarship ? "Update Scholarship" : "Save Scholarship"}
+          <button
+            type="submit"
+            className="save-scholarship-btn"
+            disabled={saving}
+          >
+            {saving ? (
+              <>
+                <LoaderCircle size={18} />
+                Saving...
+              </>
+            ) : (
+              <>
+                <Save size={18} />
+                {isEditing
+                  ? "Update Scholarship"
+                  : "Save Scholarship"}
+              </>
+            )}
           </button>
         </div>
 

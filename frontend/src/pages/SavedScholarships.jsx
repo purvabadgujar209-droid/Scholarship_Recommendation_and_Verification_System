@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -6,17 +5,23 @@ import {
   X,
   CalendarDays,
   Bookmark,
+  RefreshCw,
+  AlertCircle,
+  Trash2,
 } from "lucide-react";
 
 import api from "../api/axios";
 import "./SavedScholarships.css";
 
+// FORMAT DATE
 function formatDate(value) {
   if (!value) return "Not available";
 
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) return String(value);
+  if (Number.isNaN(date.getTime())) {
+    return String(value);
+  }
 
   return date.toLocaleDateString("en-IN", {
     day: "2-digit",
@@ -25,6 +30,7 @@ function formatDate(value) {
   });
 }
 
+// FORMAT AMOUNT
 function formatAmount(value) {
   if (value === null || value === undefined || value === "") {
     return "Not available";
@@ -37,8 +43,11 @@ function formatAmount(value) {
   return String(value);
 }
 
+// GET SAVED SCHOLARSHIP ARRAY
 function getSavedList(data) {
-  if (Array.isArray(data)) return data;
+  if (Array.isArray(data)) {
+    return data;
+  }
 
   if (Array.isArray(data?.saved_scholarships)) {
     return data.saved_scholarships;
@@ -51,13 +60,20 @@ function getSavedList(data) {
   return [];
 }
 
+// MAIN COMPONENT
 function SavedScholarships() {
   const [savedScholarships, setSavedScholarships] = useState([]);
+
   const [selectedScholarship, setSelectedScholarship] = useState(null);
+
   const [searchTerm, setSearchTerm] = useState("");
+
   const [loading, setLoading] = useState(true);
+
   const [error, setError] = useState("");
+
   const [removingId, setRemovingId] = useState(null);
+
   const [refreshKey, setRefreshKey] = useState(0);
 
   // FETCH SAVED SCHOLARSHIPS FROM BACKEND
@@ -65,11 +81,12 @@ function SavedScholarships() {
     let active = true;
 
     const fetchSavedScholarships = async () => {
-      setLoading(true);
-      setError("");
-
       try {
+        setLoading(true);
+        setError("");
+
         const response = await api.get("recommendations/saved/");
+
         const list = getSavedList(response.data);
 
         const normalizedList = list
@@ -78,7 +95,9 @@ function SavedScholarships() {
 
             const id =
               item.scholarship_id ??
-              scholarship.scholarship_id;
+              scholarship.scholarship_id ??
+              scholarship.id ??
+              item.id;
 
             if (id === null || id === undefined) {
               return null;
@@ -91,18 +110,19 @@ function SavedScholarships() {
 
             return {
               id,
+
               initial: name.charAt(0).toUpperCase(),
+
               name,
+
               provider:
                 scholarship.provider_name ||
                 scholarship.provider ||
                 "Provider not available",
-              amount: formatAmount(scholarship.amount),
-              deadline: formatDate(scholarship.deadline),
 
-              // Saved date is not included in the documented
-              // saved-scholarship response fields.
-              savedDate: formatDate(null),
+              amount: formatAmount(scholarship.amount),
+
+              deadline: formatDate(scholarship.deadline),
 
               description: scholarship.description || "",
 
@@ -112,6 +132,7 @@ function SavedScholarships() {
 
               eligibilityStatus:
                 item.eligibility_status ||
+                scholarship.eligibility_status ||
                 "Not available",
 
               officialUrl:
@@ -132,7 +153,9 @@ function SavedScholarships() {
           "Unable to load saved scholarships. Please try again."
         );
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     };
 
@@ -143,14 +166,14 @@ function SavedScholarships() {
     };
   }, [refreshKey]);
 
-  // REMOVE SCHOLARSHIP THROUGH BACKEND
+  // REMOVE SCHOLARSHIP FROM SAVED LIST
   const removeScholarship = async (id) => {
     if (id === null || id === undefined) return;
 
-    setRemovingId(id);
-    setError("");
-
     try {
+      setRemovingId(id);
+      setError("");
+
       await api.delete(`recommendations/saved/${id}/`);
 
       setSavedScholarships((previous) =>
@@ -184,9 +207,12 @@ function SavedScholarships() {
 
   return (
     <div className="saved-page">
+
       <main className="saved-content">
 
+        {/* PAGE HEADING */}
         <div className="saved-page-heading">
+
           <span className="saved-eyebrow">
             YOUR SHORTLIST
           </span>
@@ -196,24 +222,39 @@ function SavedScholarships() {
           <p>
             Track your saved scholarship opportunities and their deadlines.
           </p>
+
         </div>
 
+        {/* SEARCH */}
         <div className="saved-search">
+
           <input
             type="text"
             placeholder="Search saved scholarships..."
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(event) => setSearchTerm(event.target.value)}
             aria-label="Search saved scholarships"
           />
+
         </div>
 
+        {/* LOADING STATE */}
         {loading && (
-          <p>Loading saved scholarships...</p>
+          <div className="saved-empty-state">
+
+            <RefreshCw size={25} />
+
+            <p>Loading saved scholarships...</p>
+
+          </div>
         )}
 
+        {/* ERROR STATE */}
         {!loading && error && (
           <div className="saved-empty-state">
+
+            <AlertCircle size={25} />
+
             <p>{error}</p>
 
             <button
@@ -221,20 +262,26 @@ function SavedScholarships() {
             >
               Try again
             </button>
+
           </div>
         )}
 
+        {/* SAVED SCHOLARSHIP LIST */}
         {!loading && !error && (
           <div className="saved-card-list">
 
             {filteredScholarships.length > 0 ? (
+
               filteredScholarships.map((scholarship) => (
+
                 <div
                   className="saved-scholarship-card"
                   key={scholarship.id}
                 >
 
+                  {/* CARD HEADER */}
                   <div className="saved-card-header">
+
                     <div
                       className="saved-scholarship-logo"
                       style={{ backgroundColor: "#269b91" }}
@@ -243,6 +290,7 @@ function SavedScholarships() {
                     </div>
 
                     <div className="saved-scholarship-info">
+
                       <span className="saved-status">
                         {scholarship.verificationStatus}
                       </span>
@@ -250,35 +298,55 @@ function SavedScholarships() {
                       <h3>{scholarship.name}</h3>
 
                       <p>{scholarship.provider}</p>
+
                     </div>
 
                     <strong className="saved-amount">
                       {scholarship.amount}
                     </strong>
+
                   </div>
 
+                  {/* SCHOLARSHIP INFORMATION */}
                   <div className="saved-date-section">
+
                     <div className="saved-date-item">
+
                       <span>Application deadline</span>
-                      <strong>{scholarship.deadline}</strong>
+
+                      <strong>
+                        {scholarship.deadline}
+                      </strong>
+
                     </div>
 
                     <div className="saved-date-item">
+
                       <span>Eligibility status</span>
-                      <strong>{scholarship.eligibilityStatus}</strong>
+
+                      <strong>
+                        {scholarship.eligibilityStatus}
+                      </strong>
+
                     </div>
+
                   </div>
 
+                  {/* REMINDER INFORMATION */}
                   <div className="saved-reminder-box">
+
                     <h4>Reminder information</h4>
 
                     <p>
                       View your scheduled reminder status in the
                       Reminders section.
                     </p>
+
                   </div>
 
+                  {/* ACTION BUTTONS */}
                   <div className="saved-card-actions">
+
                     <button
                       className="saved-view-button"
                       onClick={() =>
@@ -295,15 +363,27 @@ function SavedScholarships() {
                         removeScholarship(scholarship.id)
                       }
                     >
-                      {removingId === scholarship.id
-                        ? "Removing..."
-                        : "Remove from saved"}
+                      {removingId === scholarship.id ? (
+                        "Removing..."
+                      ) : (
+                        <>
+                          <Trash2 size={15} />
+                          Remove from saved
+                        </>
+                      )}
                     </button>
+
                   </div>
+
                 </div>
+
               ))
+
             ) : (
+
+              /* EMPTY STATE */
               <div className="saved-empty-state">
+
                 <Bookmark size={42} />
 
                 <h3>
@@ -321,22 +401,30 @@ function SavedScholarships() {
                 <Link to="/explore">
                   Explore Scholarships
                 </Link>
+
               </div>
+
             )}
 
           </div>
         )}
+
       </main>
 
+      {/* SCHOLARSHIP DETAILS MODAL */}
       {selectedScholarship && (
+
         <div
           className="saved-modal-overlay"
           onClick={() => setSelectedScholarship(null)}
         >
+
           <div
             className="saved-details-modal"
-            onClick={(e) => e.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
           >
+
+            {/* CLOSE BUTTON */}
             <button
               className="saved-modal-close"
               onClick={() => setSelectedScholarship(null)}
@@ -359,29 +447,50 @@ function SavedScholarships() {
               {selectedScholarship.amount}
             </div>
 
-            <p>{selectedScholarship.description}</p>
+            <p>
+              {selectedScholarship.description ||
+                "No additional scholarship description is available."}
+            </p>
 
+            {/* DEADLINE */}
             <div className="saved-modal-info">
+
               <div>
+
                 <CalendarDays size={18} />
+
                 <span>Application deadline</span>
-                <strong>{selectedScholarship.deadline}</strong>
+
+                <strong>
+                  {selectedScholarship.deadline}
+                </strong>
+
               </div>
+
             </div>
 
+            {/* STATUS */}
             <p>
               Verification status:{" "}
               {selectedScholarship.verificationStatus}
             </p>
 
+            <p>
+              Eligibility status:{" "}
+              {selectedScholarship.eligibilityStatus}
+            </p>
+
+            {/* OFFICIAL WEBSITE */}
             {selectedScholarship.officialUrl && (
+
               <a
                 href={selectedScholarship.officialUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
               >
                 Official application website
               </a>
+
             )}
 
             <button
@@ -390,9 +499,13 @@ function SavedScholarships() {
             >
               Close details
             </button>
+
           </div>
+
         </div>
+
       )}
+
     </div>
   );
 }

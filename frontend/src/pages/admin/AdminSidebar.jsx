@@ -9,6 +9,7 @@ import {
   Settings,
   LogOut,
   BarChart3,
+  Bell,
   X,
 } from "lucide-react";
 
@@ -18,7 +19,15 @@ function AdminSidebar({ isOpen, closeSidebar }) {
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    navigate("/login");
+    localStorage.removeItem("access");
+    localStorage.removeItem("refresh");
+    localStorage.removeItem("user");
+
+    sessionStorage.removeItem("access");
+    sessionStorage.removeItem("refresh");
+    sessionStorage.removeItem("user");
+
+    navigate("/login", { replace: true });
   };
 
   const menuItems = [
@@ -38,19 +47,24 @@ function AdminSidebar({ isOpen, closeSidebar }) {
       icon: Users,
     },
     {
-      title: "Applications",
-      path: "/admin/applications",
+      title: "Imported Scholarship Review",
+      path: "/admin/imports",
       icon: FileText,
     },
     {
-      title: "Settings",
-      path: "/admin/settings",
-      icon: Settings,
+      title: "Notifications & Reminders",
+      path: "/admin/notifications",
+      icon: Bell,
     },
     {
       title: "Reports & Analytics",
       path: "/admin/reports",
       icon: BarChart3,
+    },
+    {
+      title: "Settings",
+      path: "/admin/settings",
+      icon: Settings,
     },
   ];
 

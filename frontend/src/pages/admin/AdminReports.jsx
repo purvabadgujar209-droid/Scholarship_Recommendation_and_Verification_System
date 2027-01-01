@@ -9,519 +9,704 @@ import {
   Download,
   TrendingUp,
   BarChart3,
+  RefreshCw,
 } from "lucide-react";
 
+import api from "../../api/axios";
 import "./AdminReports.css";
 
-const KEYS = {
-  scholarships: "scholarspot_scholarships",
-  students: "scholarspot_admin_students",
-  applications: "scholarspot_admin_applications",
+const REPORT_ICONS = {
+  students: Users,
+  scholarships: GraduationCap,
+  verifications: CheckCircle,
+  recommendations: TrendingUp,
+  imports: FileText,
+  reminders: Clock,
 };
 
-function readData(key) {
-  try {
-    const saved = localStorage.getItem(key);
-    const parsed = saved ? JSON.parse(saved) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+const COLORS = [
+  "#3978d5",
+  "#20a58b",
+  "#f2a93b",
+  "#e46b72",
+  "#8b72d6",
+  "#36a6c8",
+  "#8796a8",
+];
+
+function getErrorMessage(error) {
+  const data = error?.response?.data;
+
+  if (typeof data === "string") return data;
+  if (data?.detail) return data.detail;
+  if (data?.message) return data.message;
+
+  if (data && typeof data === "object") {
+    return Object.values(data).flat().filter(Boolean).join(" ");
   }
+
+  return error?.message || "Something went wrong. Please try again.";
 }
 
-function getReportData() {
-  return {
-    scholarships: readData(KEYS.scholarships),
-    students: readData(KEYS.students),
-    applications: readData(KEYS.applications),
+function formatDate(value) {
+  if (!value) return "Not available";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return value;
+
+  return date.toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+function getColumnKey(column) {
+  if (typeof column === "string") return column;
+  return column?.key || column?.field || column?.name || "";
+}
+
+function getColumnLabel(column) {
+  if (typeof column === "string") {
+    return column.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  }
+
+  return (
+    column?.label ||
+    column?.title ||
+    getColumnKey(column).replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
+  );
+}
+
+function DoughnutChart({ title, data }) {
+  const validData = data.filter(
+    (item) => Number.isFinite(Number(item.count)) && Number(item.count) > 0
+  );
+
+  const total = validData.reduce(
+    (sum, item) => sum + Number(item.count),
+    0
+  );
+
+  let currentAngle = 0;
+
+  const segments = validData.map((item, index) => {
+    const value = Number(item.count);
+    const angle = (value / total) * 360;
+    const startAngle = currentAngle;
+
+    currentAngle += angle;
+
+    return {
+      ...item,
+      color: COLORS[index % COLORS.length],
+      startAngle,
+      angle,
+    };
+  });
+
+  const polarPoint = (angle) => {
+    const radians = ((angle - 90) * Math.PI) / 180;
+
+    return {
+      x: 100 + 75 * Math.cos(radians),
+      y: 100 + 75 * Math.sin(radians),
+    };
   };
+
+  const paths = segments.map((segment) => {
+    const start = polarPoint(segment.startAngle);
+    const end = polarPoint(segment.startAngle + segment.angle);
+    const largeArc = segment.angle > 180 ? 1 : 0;
+
+    return {
+      ...segment,
+      path:
+        `M 100 100 L ${start.x} ${start.y} ` +
+        `A 75 75 0 ${largeArc} 1 ${end.x} ${end.y} Z`,
+    };
+  });
+
+  return (
+    <div className="reports-chart-card">
+      <h3>{title}</h3>
+
+      {total > 0 ? (
+        <>
+          <div className="reports-doughnut-layout">
+            <div className="reports-doughnut">
+              <svg viewBox="0 0 200 200" role="img" aria-label={title}>
+                {paths.map((segment, index) => (
+                  <path
+                    key={`${segment.metric}-${index}`}
+                    d={segment.path}
+                    fill={segment.color}
+                  >
+                    <title>{`${segment.metric}: ${segment.count}`}</title>
+                  </path>
+                ))}
+                <circle cx="100" cy="100" r="49" fill="white" />
+                <text
+                  x="100"
+                  y="95"
+                  textAnchor="middle"
+                  className="reports-doughnut-total"
+                >
+                  {total}
+                </text>
+                <text
+                  x="100"
+                  y="114"
+                  textAnchor="middle"
+                  className="reports-doughnut-label"
+                >
+                  Total
+                </text>
+              </svg>
+            </div>
+
+            <div className="reports-chart-legend">
+              {segments.map((item, index) => (
+                <div key={`${item.metric}-${index}`}>
+                  <span
+                    className="reports-legend-dot"
+                    style={{ backgroundColor: item.color }}
+                  />
+                  <span>{item.metric}</span>
+                  <strong>{item.count}</strong>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="reports-chart-empty">
+          No positive values available for this chart.
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BarChart({ title, data }) {
+  const validData = data.filter(
+    (item) => Number.isFinite(Number(item.count))
+  );
+
+  const maxValue = Math.max(
+    1,
+    ...validData.map((item) => Number(item.count))
+  );
+
+  return (
+    <div className="reports-chart-card">
+      <h3>{title}</h3>
+
+      {validData.length > 0 ? (
+        <div className="reports-bar-chart">
+          {validData.map((item, index) => {
+            const value = Number(item.count);
+            const width = (value / maxValue) * 100;
+
+            return (
+              <div
+                className="reports-bar-row"
+                key={`${item.metric}-${index}`}
+              >
+                <div className="reports-bar-label">
+                  <span>{item.metric}</span>
+                  <strong>{value}</strong>
+                </div>
+
+                <div className="reports-bar-track">
+                  <div
+                    className="reports-bar-fill"
+                    style={{
+                      width: `${width}%`,
+                      backgroundColor: COLORS[index % COLORS.length],
+                    }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="reports-chart-empty">
+          No chart data available.
+        </div>
+      )}
+    </div>
+  );
+}
+
+function getCharts(rows) {
+  const groups = {};
+
+  rows.forEach((row) => {
+    if (
+      !row.section ||
+      row.metric === undefined ||
+      row.count === undefined
+    ) {
+      return;
+    }
+
+    if (!groups[row.section]) {
+      groups[row.section] = [];
+    }
+
+    groups[row.section].push(row);
+  });
+
+  return Object.entries(groups)
+    .filter(([section, items]) => {
+      return (
+        section !== "Summary" &&
+        items.some((item) => Number.isFinite(Number(item.count)))
+      );
+    })
+    .map(([section, items]) => ({
+      title: section,
+      data: items,
+    }));
 }
 
 function AdminReports() {
-  const [data, setData] = useState(getReportData);
+  const [reports, setReports] = useState([]);
+  const [selectedType, setSelectedType] = useState("");
+  const [reportData, setReportData] = useState(null);
 
-  useEffect(() => {
-    const handleStorage = () => {
-      setData(getReportData());
-    };
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [downloadLoading, setDownloadLoading] = useState("");
 
-    window.addEventListener("storage", handleStorage);
+  const [error, setError] = useState("");
+  const [downloadError, setDownloadError] = useState("");
 
-    return () => window.removeEventListener("storage", handleStorage);
-  }, []);
+  const fetchReports = async () => {
+    try {
+      setCatalogLoading(true);
+      setError("");
 
-  const { scholarships, students, applications } = data;
+      const response = await api.get("admin/reports/");
+      const records = response.data?.reports;
 
-  const approved = applications.filter(
-    (item) => item.status === "Approved"
-  ).length;
+      if (!Array.isArray(records)) {
+        throw new Error("Invalid report catalog received from the server.");
+      }
 
-  const pending = applications.filter(
-    (item) =>
-      item.status === "Pending" || item.status === "Under Review"
-  ).length;
+      setReports(records);
 
-  const rejected = applications.filter(
-    (item) => item.status === "Rejected"
-  ).length;
+      if (records.length > 0) {
+        setSelectedType((current) => {
+          const exists = records.some(
+            (item) => item.report_type === current
+          );
 
-  const approvalRate = applications.length
-    ? ((approved / applications.length) * 100).toFixed(1)
-    : "0.0";
-
-  const monthlyData = useMemo(() => {
-    const months = [];
-    const now = new Date();
-
-    for (let i = 5; i >= 0; i--) {
-      const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
-
-      months.push({
-        month: date.toLocaleDateString("en-IN", { month: "short" }),
-        year: date.getFullYear(),
-        count: 0,
-      });
+          return exists ? current : records[0].report_type;
+        });
+      } else {
+        setSelectedType("");
+        setReportData(null);
+      }
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setCatalogLoading(false);
     }
-
-    applications.forEach((application) => {
-      if (!application.appliedDate) return;
-
-      const date = new Date(`${application.appliedDate}T00:00:00`);
-      if (Number.isNaN(date.getTime())) return;
-
-      const month = months.find(
-        (item) =>
-          item.month === date.toLocaleDateString("en-IN", { month: "short" }) &&
-          item.year === date.getFullYear()
-      );
-
-      if (month) month.count++;
-    });
-
-    return months;
-  }, [applications]);
-
-  const maxMonthlyCount = Math.max(
-    ...monthlyData.map((item) => item.count),
-    1
-  );
-
-  const categoryData = useMemo(() => {
-    const counts = {};
-
-    scholarships.forEach((item) => {
-      const category = item.category || "Uncategorized";
-      counts[category] = (counts[category] || 0) + 1;
-    });
-
-    return Object.entries(counts)
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count);
-  }, [scholarships]);
-
-  const maxCategoryCount = Math.max(
-    ...categoryData.map((item) => item.count),
-    1
-  );
-
-  const topScholarships = useMemo(() => {
-    const counts = {};
-
-    applications.forEach((item) => {
-      const name = item.scholarshipName || "Unknown Scholarship";
-      counts[name] = (counts[name] || 0) + 1;
-    });
-
-    return Object.entries(counts)
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 5);
-  }, [applications]);
-
-  const exportCSV = (reportType) => {
-    let headers = [];
-    let rows = [];
-    let filename = "scholarspot-report.csv";
-
-    if (reportType === "applications") {
-      headers = [
-        "Application ID",
-        "Student Name",
-        "Email",
-        "Scholarship",
-        "Provider",
-        "Applied Date",
-        "Amount",
-        "Status",
-      ];
-
-      rows = applications.map((item) => [
-        item.id,
-        item.studentName,
-        item.email,
-        item.scholarshipName,
-        item.provider,
-        item.appliedDate,
-        item.amount,
-        item.status,
-      ]);
-
-      filename = "scholarspot-applications.csv";
-    }
-
-    if (reportType === "scholarships") {
-      headers = [
-        "Scholarship Name",
-        "Provider",
-        "Category",
-        "Amount",
-        "Status",
-      ];
-
-      rows = scholarships.map((item) => [
-        item.name,
-        item.provider,
-        item.category,
-        item.amount,
-        item.status,
-      ]);
-
-      filename = "scholarspot-scholarships.csv";
-    }
-
-    if (reportType === "students") {
-      headers = [
-        "Student Name",
-        "Email",
-        "Phone",
-        "Education",
-        "Institution",
-        "State",
-        "Status",
-      ];
-
-      rows = students.map((item) => [
-        item.name,
-        item.email,
-        item.phone,
-        item.education,
-        item.institution,
-        item.state,
-        item.status,
-      ]);
-
-      filename = "scholarspot-students.csv";
-    }
-
-    const escapeCSV = (value) => {
-      const text = String(value ?? "");
-      return `"${text.replace(/"/g, '""')}"`;
-    };
-
-    const csv = [
-      headers.map(escapeCSV).join(","),
-      ...rows.map((row) => row.map(escapeCSV).join(",")),
-    ].join("\n");
-
-    const blob = new Blob(["\uFEFF" + csv], {
-      type: "text/csv;charset=utf-8;",
-    });
-
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = filename;
-    link.click();
-
-    URL.revokeObjectURL(url);
   };
 
-  const statistics = [
-    {
-      title: "Total Applications",
-      value: applications.length,
-      icon: FileText,
-      color: "blue",
-    },
-    {
-      title: "Approved Applications",
-      value: approved,
-      icon: CheckCircle,
-      color: "green",
-    },
-    {
-      title: "Pending Applications",
-      value: pending,
-      icon: Clock,
-      color: "orange",
-    },
-    {
-      title: "Approval Rate",
-      value: `${approvalRate}%`,
-      icon: TrendingUp,
-      color: "purple",
-    },
-  ];
+  useEffect(() => {
+    fetchReports();
+  }, []);
+
+  useEffect(() => {
+    if (!selectedType) {
+      setReportData(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    const fetchReport = async () => {
+      try {
+        setReportLoading(true);
+        setError("");
+        setReportData(null);
+
+        const response = await api.get(
+          `admin/reports/${selectedType}/`
+        );
+
+        if (!cancelled) {
+          setReportData(response.data);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(getErrorMessage(err));
+        }
+      } finally {
+        if (!cancelled) {
+          setReportLoading(false);
+        }
+      }
+    };
+
+    fetchReport();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedType]);
+
+  const selectedReport = reports.find(
+    (item) => item.report_type === selectedType
+  );
+
+  const rows = Array.isArray(reportData?.rows)
+    ? reportData.rows
+    : [];
+
+  const columns = useMemo(() => {
+    if (Array.isArray(reportData?.columns)) {
+      return reportData.columns;
+    }
+
+    if (rows.length > 0) {
+      return Object.keys(rows[0]);
+    }
+
+    return [];
+  }, [reportData, rows]);
+
+  const summaryCards = useMemo(
+    () =>
+      rows.filter(
+        (item) =>
+          item.section === "Summary" &&
+          item.metric !== undefined &&
+          item.count !== undefined
+      ),
+    [rows]
+  );
+
+  const charts = useMemo(() => getCharts(rows), [rows]);
+
+  const downloadReport = async (format) => {
+    if (!selectedType) return;
+
+    try {
+      setDownloadLoading(format);
+      setDownloadError("");
+
+      const response = await api.get(
+        `admin/reports/${selectedType}/${format}/`,
+        { responseType: "blob" }
+      );
+
+      const blob = new Blob([response.data], {
+        type:
+          format === "pdf"
+            ? "application/pdf"
+            : "text/csv;charset=utf-8;",
+      });
+
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      const contentDisposition =
+        response.headers?.["content-disposition"];
+
+      const filenameMatch = contentDisposition?.match(
+        /filename="?([^"]+)"?/i
+      );
+
+      const filename =
+        filenameMatch?.[1] ||
+        `scholarspot-${selectedType}-report.${format}`;
+
+      link.href = url;
+      link.download = filename;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setDownloadError(getErrorMessage(err));
+    } finally {
+      setDownloadLoading("");
+    }
+  };
+
+  const SelectedIcon = REPORT_ICONS[selectedType] || BarChart3;
 
   return (
     <div className="admin-reports-page">
       <div className="admin-reports-heading">
         <div>
           <h1>Reports & Analytics</h1>
-          <p>Understand platform performance and application activity.</p>
-        </div>
-      </div>
-
-      {/* Summary Cards */}
-      <div className="reports-stats-grid">
-        {statistics.map((item) => {
-          const Icon = item.icon;
-
-          return (
-            <div className="reports-stat-card" key={item.title}>
-              <div className={`reports-stat-icon ${item.color}`}>
-                <Icon size={22} />
-              </div>
-
-              <div>
-                <p>{item.title}</p>
-                <h2>{item.value}</h2>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Application Trend and Status */}
-      <div className="reports-main-grid">
-        <section className="reports-card">
-          <div className="reports-card-heading">
-            <div>
-              <h2>Monthly Applications</h2>
-              <p>Application submissions over the last six months</p>
-            </div>
-            <BarChart3 size={21} />
-          </div>
-
-          <div className="reports-bar-chart">
-            {monthlyData.map((item) => (
-              <div className="reports-bar-column" key={`${item.month}-${item.year}`}>
-                <span className="reports-bar-value">{item.count}</span>
-
-                <div className="reports-bar-track">
-                  <div
-                    className="reports-bar-fill"
-                    style={{
-                      height: `${(item.count / maxMonthlyCount) * 100}%`,
-                    }}
-                  />
-                </div>
-
-                <span className="reports-bar-label">{item.month}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="reports-card">
-          <div className="reports-card-heading">
-            <div>
-              <h2>Application Status</h2>
-              <p>Current application distribution</p>
-            </div>
-          </div>
-
-          <div className="reports-status-list">
-            <div className="reports-status-item">
-              <div>
-                <span className="reports-dot approved-dot" />
-                <span>Approved</span>
-              </div>
-              <strong>{approved}</strong>
-            </div>
-
-            <div className="reports-status-item">
-              <div>
-                <span className="reports-dot pending-dot" />
-                <span>Pending / Under Review</span>
-              </div>
-              <strong>{pending}</strong>
-            </div>
-
-            <div className="reports-status-item">
-              <div>
-                <span className="reports-dot rejected-dot" />
-                <span>Rejected</span>
-              </div>
-              <strong>{rejected}</strong>
-            </div>
-          </div>
-
-          <div className="reports-status-bar">
-            <div
-              className="reports-status-approved"
-              style={{
-                width: `${applications.length ? (approved / applications.length) * 100 : 0}%`,
-              }}
-            />
-            <div
-              className="reports-status-pending"
-              style={{
-                width: `${applications.length ? (pending / applications.length) * 100 : 0}%`,
-              }}
-            />
-            <div
-              className="reports-status-rejected"
-              style={{
-                width: `${applications.length ? (rejected / applications.length) * 100 : 0}%`,
-              }}
-            />
-          </div>
-
-          <p className="reports-chart-note">
-            {applications.length} applications in total
+          <p>
+            Explore ScholarSpot platform statistics through visual analytics.
           </p>
-        </section>
+        </div>
+
+        <button
+          className="reports-refresh-btn"
+          onClick={fetchReports}
+          disabled={catalogLoading}
+        >
+          <RefreshCw size={17} />
+          {catalogLoading ? "Refreshing..." : "Refresh"}
+        </button>
       </div>
 
-      {/* Scholarship Categories and Top Scholarships */}
-      <div className="reports-main-grid">
-        <section className="reports-card">
-          <div className="reports-card-heading">
-            <div>
-              <h2>Scholarship Categories</h2>
-              <p>Scholarships grouped by category</p>
-            </div>
-            <GraduationCap size={21} />
-          </div>
+      {catalogLoading && (
+        <div className="reports-card">
+          <p>Loading available reports...</p>
+        </div>
+      )}
 
-          {categoryData.length ? (
-            <div className="reports-category-list">
-              {categoryData.map((item) => (
-                <div className="reports-category-item" key={item.name}>
-                  <div className="reports-category-info">
-                    <span>{item.name}</span>
-                    <strong>{item.count}</strong>
+      {error && (
+        <div className="reports-card reports-error">
+          <p>{error}</p>
+          <button onClick={fetchReports}>Try Again</button>
+        </div>
+      )}
+
+      {!catalogLoading && !error && (
+        <>
+          <section className="reports-card">
+            <div className="reports-card-heading">
+              <div>
+                <h2>Select Report</h2>
+                <p>Choose the platform section you want to analyse.</p>
+              </div>
+              <BarChart3 size={21} />
+            </div>
+
+            <div className="reports-selector-grid">
+              {reports.map((report) => {
+                const Icon =
+                  REPORT_ICONS[report.report_type] || FileText;
+
+                return (
+                  <button
+                    type="button"
+                    key={report.report_type}
+                    className={`reports-selector ${
+                      selectedType === report.report_type ? "active" : ""
+                    }`}
+                    onClick={() => setSelectedType(report.report_type)}
+                  >
+                    <Icon size={20} />
+                    <span>{report.title}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {selectedType && (
+            <>
+              <section className="reports-card reports-selected-card">
+                <div className="reports-card-heading">
+                  <div>
+                    <h2>
+                      {reportData?.report_title ||
+                        selectedReport?.title ||
+                        "Selected Report"}
+                    </h2>
+
+                    <p>
+                      {reportData?.generated_at
+                        ? `Generated: ${formatDate(reportData.generated_at)}`
+                        : "Current aggregate platform statistics"}
+                    </p>
                   </div>
 
-                  <div className="reports-category-track">
-                    <div
-                      className="reports-category-fill"
-                      style={{
-                        width: `${(item.count / maxCategoryCount) * 100}%`,
-                      }}
-                    />
+                  <SelectedIcon size={23} />
+                </div>
+
+                {reportLoading ? (
+                  <div className="reports-loading">
+                    <RefreshCw size={20} />
+                    Loading report data...
+                  </div>
+                ) : (
+                  <>
+                    {summaryCards.length > 0 && (
+                      <div className="reports-stats-grid">
+                        {summaryCards.map((item, index) => (
+                          <div
+                            className="reports-stat-card"
+                            key={`${item.metric}-${index}`}
+                          >
+                            <div className="reports-stat-icon blue">
+                              <BarChart3 size={21} />
+                            </div>
+
+                            <div>
+                              <p>{item.metric}</p>
+                              <h2>{item.count}</h2>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {charts.length > 0 && (
+                      <section className="reports-analytics-section">
+                        <div className="reports-analytics-heading">
+                          <div>
+                            <h2>Visual Analytics</h2>
+                            <p>
+                              Charts generated from the selected report's
+                              actual backend data.
+                            </p>
+                          </div>
+                          <TrendingUp size={22} />
+                        </div>
+
+                        <div className="reports-charts-grid">
+                          {charts.map((chart, index) => {
+                            const numericValues = chart.data.every(
+                              (item) =>
+                                Number.isFinite(Number(item.metric))
+                            );
+
+                            const useBarChart =
+                              chart.data.length > 5 ||
+                              numericValues ||
+                              chart.title === "Source" ||
+                              chart.title === "Course" ||
+                              chart.title === "Category" ||
+                              chart.title === "Domicile state" ||
+                              chart.title === "Days before deadline";
+
+                            return useBarChart ? (
+                              <BarChart
+                                key={`${chart.title}-${index}`}
+                                title={chart.title}
+                                data={chart.data}
+                              />
+                            ) : (
+                              <DoughnutChart
+                                key={`${chart.title}-${index}`}
+                                title={chart.title}
+                                data={chart.data}
+                              />
+                            );
+                          })}
+                        </div>
+                      </section>
+                    )}
+
+                    {rows.length > 0 && columns.length > 0 ? (
+                      <section className="reports-data-section">
+                        <div className="reports-analytics-heading">
+                          <div>
+                            <h2>Detailed Report Data</h2>
+                            <p>
+                              Complete records received from the backend.
+                            </p>
+                          </div>
+                          <FileText size={21} />
+                        </div>
+
+                        <div className="reports-table-wrapper">
+                          <table className="reports-table">
+                            <thead>
+                              <tr>
+                                {columns.map((column, index) => (
+                                  <th key={`${getColumnKey(column)}-${index}`}>
+                                    {getColumnLabel(column)}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+
+                            <tbody>
+                              {rows.map((row, rowIndex) => (
+                                <tr key={rowIndex}>
+                                  {columns.map((column, columnIndex) => {
+                                    const key = getColumnKey(column);
+
+                                    return (
+                                      <td key={`${key}-${columnIndex}`}>
+                                        {row[key] === null ||
+                                        row[key] === undefined
+                                          ? "—"
+                                          : String(row[key])}
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </section>
+                    ) : (
+                      <div className="reports-empty">
+                        No report records are available for this section.
+                      </div>
+                    )}
+                  </>
+                )}
+              </section>
+
+              <section className="reports-card reports-export-card">
+                <div className="reports-card-heading">
+                  <div>
+                    <h2>Download Report</h2>
+                    <p>Export the selected report using the backend.</p>
+                  </div>
+                  <Download size={21} />
+                </div>
+
+                <div className="reports-export-list">
+                  <div>
+                    <FileText size={20} />
+                    <span>CSV Report</span>
+
+                    <button
+                      onClick={() => downloadReport("csv")}
+                      disabled={Boolean(downloadLoading)}
+                    >
+                      <Download size={15} />
+                      {downloadLoading === "csv"
+                        ? "Downloading..."
+                        : "Download CSV"}
+                    </button>
+                  </div>
+
+                  <div>
+                    <FileText size={20} />
+                    <span>PDF Report</span>
+
+                    <button
+                      onClick={() => downloadReport("pdf")}
+                      disabled={Boolean(downloadLoading)}
+                    >
+                      <Download size={15} />
+                      {downloadLoading === "pdf"
+                        ? "Downloading..."
+                        : "Download PDF"}
+                    </button>
                   </div>
                 </div>
-              ))}
-            </div>
-          ) : (
-            <p className="reports-empty">
-              No scholarship category data available yet.
-            </p>
+
+                {downloadError && (
+                  <p className="reports-error">{downloadError}</p>
+                )}
+              </section>
+            </>
           )}
-        </section>
-
-        <section className="reports-card">
-          <div className="reports-card-heading">
-            <div>
-              <h2>Top Applied Scholarships</h2>
-              <p>Based on submitted applications</p>
-            </div>
-            <TrendingUp size={21} />
-          </div>
-
-          {topScholarships.length ? (
-            <div className="reports-top-list">
-              {topScholarships.map((item, index) => (
-                <div className="reports-top-item" key={item.name}>
-                  <div className="reports-rank">{index + 1}</div>
-
-                  <div className="reports-top-name">
-                    <strong>{item.name}</strong>
-                    <span>{item.count} applications</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="reports-empty">
-              No application data available yet.
-            </p>
-          )}
-        </section>
-      </div>
-
-      {/* Platform Overview */}
-      <section className="reports-card reports-platform-card">
-        <div className="reports-card-heading">
-          <div>
-            <h2>Platform Overview</h2>
-            <p>Current records available in ScholarSpot</p>
-          </div>
-        </div>
-
-        <div className="reports-platform-grid">
-          <div>
-            <GraduationCap size={21} />
-            <span>Total Scholarships</span>
-            <strong>{scholarships.length}</strong>
-          </div>
-
-          <div>
-            <Users size={21} />
-            <span>Registered Students</span>
-            <strong>{students.length}</strong>
-          </div>
-
-          <div>
-            <FileText size={21} />
-            <span>Total Applications</span>
-            <strong>{applications.length}</strong>
-          </div>
-        </div>
-      </section>
-
-      {/* Export Reports */}
-      <section className="reports-card reports-export-card">
-        <div className="reports-card-heading">
-          <div>
-            <h2>Download Reports</h2>
-            <p>Export platform records as CSV files.</p>
-          </div>
-          <Download size={21} />
-        </div>
-
-        <div className="reports-export-list">
-          <div>
-            <FileText size={20} />
-            <span>Application Report</span>
-            <button onClick={() => exportCSV("applications")}>
-              <Download size={15} />
-              Export CSV
-            </button>
-          </div>
-
-          <div>
-            <GraduationCap size={20} />
-            <span>Scholarship Report</span>
-            <button onClick={() => exportCSV("scholarships")}>
-              <Download size={15} />
-              Export CSV
-            </button>
-          </div>
-
-          <div>
-            <Users size={20} />
-            <span>Student Report</span>
-            <button onClick={() => exportCSV("students")}>
-              <Download size={15} />
-              Export CSV
-            </button>
-          </div>
-        </div>
-      </section>
+        </>
+      )}
     </div>
   );
 }

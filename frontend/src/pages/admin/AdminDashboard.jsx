@@ -1,40 +1,18 @@
-
 import { useEffect, useState } from "react";
 
 import {
   GraduationCap,
   Users,
   FileText,
-  IndianRupee,
+  ShieldCheck,
   ArrowUpRight,
   Clock,
   CheckCircle,
   AlertCircle,
-  RefreshCw,
 } from "lucide-react";
 
 import api from "../../api/axios";
 import "./AdminDashboard.css";
-
-function getAmount(value) {
-  if (typeof value === "number") return value;
-
-  const amount = Number(
-    String(value || "").replace(/[₹,\s]/g, "")
-  );
-
-  return Number.isFinite(amount) ? amount : 0;
-}
-
-function formatCurrency(amount) {
-  const value = getAmount(amount);
-
-  if (value >= 100000) {
-    return `₹${(value / 100000).toFixed(2)} L`;
-  }
-
-  return `₹${value.toLocaleString("en-IN")}`;
-}
 
 function getArray(data, keys = []) {
   if (Array.isArray(data)) return data;
@@ -68,7 +46,6 @@ function AdminDashboard() {
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -87,8 +64,8 @@ function AdminDashboard() {
         if (active) {
           setError(
             err.response?.data?.detail ||
-            err.response?.data?.message ||
-            "Unable to load admin dashboard. Please try again."
+              err.response?.data?.message ||
+              "Unable to load admin dashboard. Please try again."
           );
         }
       } finally {
@@ -103,10 +80,9 @@ function AdminDashboard() {
     return () => {
       active = false;
     };
-  }, [refreshKey]);
+  }, []);
 
   const data = dashboardData || {};
-
   const stats = data.stats || data.statistics || {};
 
   const scholarships = getArray(data, [
@@ -114,9 +90,10 @@ function AdminDashboard() {
     "scholarships",
   ]);
 
-  const applications = getArray(data, [
-    "recent_applications",
-    "applications",
+  const imports = getArray(data, [
+    "recent_imports",
+    "imports",
+    "imported_scholarships",
   ]);
 
   const totalScholarships = getNumber(
@@ -131,28 +108,34 @@ function AdminDashboard() {
     getNumber(data, ["total_students", "registered_students"], 0)
   );
 
-  const totalApplications = getNumber(
+  const verifiedScholarships = getNumber(
     stats,
-    ["total_applications", "applications_count"],
-    getNumber(data, ["total_applications"], applications.length)
+    ["verified_scholarships"],
+    getNumber(data, ["verified_scholarships"], 0)
   );
 
-  const pendingApplications = getNumber(
+  const pendingVerifications = getNumber(
     stats,
-    ["pending_applications", "pending"],
-    getNumber(data, ["pending_applications"], 0)
+    ["pending_verifications"],
+    getNumber(data, ["pending_verifications"], 0)
   );
 
-  const approvedApplications = getNumber(
+  const pendingImports = getNumber(
     stats,
-    ["approved_applications", "approved"],
-    getNumber(data, ["approved_applications"], 0)
+    ["pending_imports"],
+    getNumber(data, ["pending_imports"], 0)
   );
 
-  const totalFunding = getNumber(
+  const activeStudents = getNumber(
     stats,
-    ["total_funding", "total_scholarship_amount"],
-    getNumber(data, ["total_funding"], 0)
+    ["active_students"],
+    getNumber(data, ["active_students"], 0)
+  );
+
+  const studentsWithProfiles = getNumber(
+    stats,
+    ["students_with_profiles"],
+    getNumber(data, ["students_with_profiles"], 0)
   );
 
   const statistics = [
@@ -171,17 +154,17 @@ function AdminDashboard() {
       color: "purple",
     },
     {
-      title: "Applications",
-      value: totalApplications.toLocaleString("en-IN"),
-      description: `${pendingApplications} pending review`,
-      icon: FileText,
+      title: "Verified Scholarships",
+      value: verifiedScholarships.toLocaleString("en-IN"),
+      description: "Verified scholarship records",
+      icon: ShieldCheck,
       color: "green",
     },
     {
-      title: "Total Funding",
-      value: formatCurrency(totalFunding),
-      description: "Total listed scholarship funding",
-      icon: IndianRupee,
+      title: "Pending Imports",
+      value: pendingImports.toLocaleString("en-IN"),
+      description: "Scholarship imports awaiting review",
+      icon: FileText,
       color: "orange",
     },
   ];
@@ -215,9 +198,8 @@ function AdminDashboard() {
 
           <button
             type="button"
-            onClick={() => setRefreshKey((prev) => prev + 1)}
+            onClick={() => window.location.reload()}
           >
-            <RefreshCw size={16} />
             Try Again
           </button>
         </div>
@@ -227,8 +209,6 @@ function AdminDashboard() {
 
   return (
     <div className="admin-dashboard">
-
-      {/* Page Heading */}
       <div className="admin-dashboard-heading">
         <div>
           <h1>Dashboard</h1>
@@ -236,17 +216,9 @@ function AdminDashboard() {
             Welcome back! Here's what's happening with ScholarSpot.
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={() => setRefreshKey((prev) => prev + 1)}
-          title="Refresh dashboard"
-        >
-          <RefreshCw size={17} />
-        </button>
       </div>
 
-      {/* Statistics Cards */}
+      {/* Dashboard Statistics */}
       <div className="admin-stats-grid">
         {statistics.map((item) => {
           const Icon = item.icon;
@@ -315,16 +287,22 @@ function AdminDashboard() {
                       </td>
 
                       <td>
-                        {formatCurrency(item.amount)}
+                        {item.amount !== undefined &&
+                        item.amount !== null &&
+                        item.amount !== ""
+                          ? `₹${Number(item.amount).toLocaleString("en-IN")}`
+                          : "Not specified"}
                       </td>
 
                       <td>
                         <span
                           className={`admin-status ${String(
                             item.scholarship_status ||
-                            item.status ||
-                            "Pending"
-                          ).toLowerCase()}`}
+                              item.status ||
+                              "Pending"
+                          )
+                            .toLowerCase()
+                            .replace(/\s+/g, "-")}`}
                         >
                           {item.scholarship_status ||
                             item.status ||
@@ -345,21 +323,21 @@ function AdminDashboard() {
           </div>
         </section>
 
-        {/* Recent Applications */}
+        {/* Recent Import Activity */}
         <section className="admin-dashboard-card activity-overview">
           <div className="admin-card-heading">
             <div>
-              <h2>Recent Applications</h2>
-              <p>Latest application records</p>
+              <h2>Recent Import Activity</h2>
+              <p>Latest imported scholarship records</p>
             </div>
           </div>
 
           <div className="admin-activity-list">
-            {applications.length > 0 ? (
-              applications.slice(0, 5).map((item, index) => (
+            {imports.length > 0 ? (
+              imports.slice(0, 5).map((item, index) => (
                 <div
                   className="admin-activity-item"
-                  key={item.id || item.application_id || index}
+                  key={item.id || item.import_id || index}
                 >
                   <div className="admin-activity-icon">
                     <FileText size={19} />
@@ -367,17 +345,16 @@ function AdminDashboard() {
 
                   <div>
                     <h4>
-                      {item.student_name ||
-                        item.studentName ||
-                        item.student?.name ||
-                        "Student"}
+                      {item.scholarship_name ||
+                        item.name ||
+                        item.title ||
+                        "Imported Scholarship"}
                     </h4>
 
                     <p>
-                      {item.scholarship_name ||
-                        item.scholarshipName ||
-                        item.scholarship?.scholarship_name ||
-                        "Scholarship application"}
+                      {item.provider_name ||
+                        item.provider ||
+                        "Scholarship import"}
                     </p>
 
                     <span>
@@ -387,11 +364,10 @@ function AdminDashboard() {
                 </div>
               ))
             ) : (
-              <p>No recent application data available.</p>
+              <p>No recent import activity available.</p>
             )}
           </div>
         </section>
-
       </div>
 
       {/* System Overview */}
@@ -401,25 +377,33 @@ function AdminDashboard() {
         <div className="admin-system-items">
           <div>
             <CheckCircle size={20} />
-            <span>Admin dashboard data loaded</span>
+            <span>
+              {activeStudents} active students
+            </span>
+          </div>
+
+          <div>
+            <Users size={20} />
+            <span>
+              {studentsWithProfiles} students with completed profiles
+            </span>
           </div>
 
           <div>
             <Clock size={20} />
             <span>
-              {approvedApplications} applications approved
+              {pendingVerifications} scholarships awaiting verification
             </span>
           </div>
 
           <div>
             <AlertCircle size={20} />
             <span>
-              {pendingApplications} applications awaiting review
+              {pendingImports} scholarship imports awaiting review
             </span>
           </div>
         </div>
       </section>
-
     </div>
   );
 }

@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import {
@@ -13,97 +13,186 @@ import {
   Pencil,
   Trash2,
   X,
+  RefreshCw,
+  AlertCircle,
 } from "lucide-react";
 
+import api from "../../api/axios";
 import "./ManageScholarships.css";
 
-const sampleScholarships = [
-  {
-    id: 1,
-    name: "Post Matric Scholarship",
-    provider: "Government of Maharashtra",
-    type: "Government",
-    category: "Need Based",
-    level: "Undergraduate",
-    amount: "₹15,000",
-    deadline: "31 Dec 2026",
-    status: "Active",
-    description: "Financial assistance for eligible students pursuing post-matric education.",
-  },
-  {
-    id: 2,
-    name: "National Scholarship Scheme",
-    provider: "Government of India",
-    type: "Government",
-    category: "Merit Based",
-    level: "Undergraduate",
-    amount: "₹20,000",
-    deadline: "15 Jan 2027",
-    status: "Active",
-    description: "Scholarship support for students with strong academic performance.",
-  },
-  {
-    id: 3,
-    name: "Merit Excellence Scholarship",
-    provider: "ABC Foundation",
-    type: "Private",
-    category: "Merit Based",
-    level: "Postgraduate",
-    amount: "₹25,000",
-    deadline: "20 Dec 2026",
-    status: "Pending",
-    description: "Financial support for deserving postgraduate students.",
-  },
-  {
-    id: 4,
-    name: "Central Sector Scholarship",
-    provider: "Ministry of Education",
-    type: "Government",
-    category: "Merit Based",
-    level: "Undergraduate",
-    amount: "₹12,000",
-    deadline: "10 Nov 2026",
-    status: "Expired",
-    description: "Support for eligible students pursuing higher education.",
-  },
-  {
-    id: 5,
-    name: "Future Leaders Scholarship",
-    provider: "Future Foundation",
-    type: "Private",
-    category: "Need Based",
-    level: "School",
-    amount: "₹10,000",
-    deadline: "28 Feb 2027",
-    status: "Active",
-    description: "Educational assistance for school students.",
-  },
-];
+function formatCurrency(value) {
+  if (value === null || value === undefined || value === "") {
+    return "Not specified";
+  }
+
+  const amount = Number(
+    String(value).replace(/[₹,\s]/g, "")
+  );
+
+  if (!Number.isFinite(amount)) return String(value);
+
+  return `₹${amount.toLocaleString("en-IN")}`;
+}
+
+function formatDeadline(value) {
+  if (!value) return "Not specified";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return String(value);
+
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function getStatus(item) {
+  const status = String(
+    item.scholarship_status || item.status || ""
+  ).trim().toLowerCase();
+
+  if (status.includes("active")) return "Active";
+  if (status.includes("pending")) return "Pending";
+  if (status.includes("expired") || status.includes("closed")) {
+    return "Expired";
+  }
+
+  if (status) {
+    return status.charAt(0).toUpperCase() + status.slice(1);
+  }
+
+  if (item.deadline) {
+    const deadline = new Date(item.deadline);
+
+    if (
+      !Number.isNaN(deadline.getTime()) &&
+      deadline < new Date()
+    ) {
+      return "Expired";
+    }
+  }
+
+  return "Pending";
+}
+
+function normalizeScholarship(item) {
+  const id =
+    item.scholarship_id ??
+    item.id ??
+    item.scholarship?.scholarship_id ??
+    item.scholarship?.id;
+
+  return {
+    ...item,
+    id,
+    name:
+      item.scholarship_name ||
+      item.name ||
+      item.scholarship?.scholarship_name ||
+      "Untitled Scholarship",
+    provider:
+      item.provider_name ||
+      item.provider ||
+      "Not specified",
+    category:
+      item.applicable_category ||
+      item.category ||
+      "Not specified",
+    level:
+      item.eligible_course ||
+      item.level ||
+      "Not specified",
+    amount: item.amount ?? "",
+    deadline: item.deadline || "",
+    status: getStatus(item),
+    type:
+      item.type ||
+      item.scholarship_type ||
+      "Not specified",
+    description:
+      item.description ||
+      "No description available.",
+  };
+}
+
+function getScholarshipRecords(responseData) {
+  if (Array.isArray(responseData)) {
+    return responseData;
+  }
+
+  if (Array.isArray(responseData?.results)) {
+    return responseData.results;
+  }
+
+  if (Array.isArray(responseData?.scholarships)) {
+    return responseData.scholarships;
+  }
+
+  if (Array.isArray(responseData?.data)) {
+    return responseData.data;
+  }
+
+  return [];
+}
 
 function ManageScholarships() {
   const navigate = useNavigate();
 
-  // Load existing records from localStorage
-  const [scholarships, setScholarships] = useState(() => {
-    const saved = localStorage.getItem("scholarspot_scholarships");
-
-    return saved ? JSON.parse(saved) : sampleScholarships;
-  });
+  const [scholarships, setScholarships] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [deletingId, setDeletingId] = useState(null);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [typeFilter, setTypeFilter] = useState("All");
   const [selectedScholarship, setSelectedScholarship] = useState(null);
 
-  // Save changes whenever scholarships are updated
-  const saveScholarships = (updatedScholarships) => {
-    setScholarships(updatedScholarships);
+  const [refreshKey, setRefreshKey] = useState(0);
 
-    localStorage.setItem(
-      "scholarspot_scholarships",
-      JSON.stringify(updatedScholarships)
-    );
-  };
+  // Fetch scholarship records from backend
+  useEffect(() => {
+    let active = true;
+
+    const fetchScholarships = async () => {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await api.get("scholarships/");
+
+        const records = getScholarshipRecords(response.data);
+
+        const normalizedRecords = records
+          .map(normalizeScholarship)
+          .filter((item) => item.id !== undefined && item.id !== null);
+
+        if (active) {
+          setScholarships(normalizedRecords);
+        }
+      } catch (err) {
+        if (active) {
+          setError(
+            err.response?.data?.detail ||
+              err.response?.data?.message ||
+              "Unable to load scholarships. Please try again."
+          );
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    fetchScholarships();
+
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
 
   // Statistics
   const totalScholarships = scholarships.length;
@@ -120,35 +209,64 @@ function ManageScholarships() {
     (item) => item.status === "Expired"
   ).length;
 
-  // Search and filter
+  // Search and filters
   const filteredScholarships = useMemo(() => {
+    const search = searchTerm.trim().toLowerCase();
+
     return scholarships.filter((item) => {
       const matchesSearch =
-        item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        item.provider.toLowerCase().includes(searchTerm.toLowerCase());
+        item.name.toLowerCase().includes(search) ||
+        item.provider.toLowerCase().includes(search);
 
       const matchesStatus =
-        statusFilter === "All" || item.status === statusFilter;
+        statusFilter === "All" ||
+        item.status === statusFilter;
 
       const matchesType =
-        typeFilter === "All" || item.type === typeFilter;
+        typeFilter === "All" ||
+        item.type.toLowerCase() === typeFilter.toLowerCase();
 
       return matchesSearch && matchesStatus && matchesType;
     });
   }, [scholarships, searchTerm, statusFilter, typeFilter]);
 
-  // Delete scholarship
-  const handleDelete = (id) => {
+  // Delete scholarship through backend
+  const handleDelete = async (id) => {
+    if (id === undefined || id === null || id === "") {
+      window.alert("Scholarship ID is missing.");
+      return;
+    }
+
     const confirmed = window.confirm(
       "Are you sure you want to delete this scholarship?"
     );
 
-    if (confirmed) {
-      const updatedScholarships = scholarships.filter(
-        (item) => item.id !== id
+    if (!confirmed) return;
+
+    try {
+      setDeletingId(id);
+
+      await api.delete(`scholarships/${id}/delete/`);
+
+      setScholarships((previous) =>
+        previous.filter(
+          (item) => String(item.id) !== String(id)
+        )
       );
 
-      saveScholarships(updatedScholarships);
+      setSelectedScholarship((previous) =>
+        previous && String(previous.id) === String(id)
+          ? null
+          : previous
+      );
+    } catch (err) {
+      window.alert(
+        err.response?.data?.detail ||
+          err.response?.data?.message ||
+          "Unable to delete scholarship. Please try again."
+      );
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -165,6 +283,7 @@ function ManageScholarships() {
         </div>
 
         <button
+          type="button"
           className="add-scholarship-btn"
           onClick={() => navigate("/admin/scholarships/add")}
         >
@@ -172,6 +291,22 @@ function ManageScholarships() {
           Add Scholarship
         </button>
       </div>
+
+      {/* Error */}
+      {error && (
+        <div className="admin-dashboard-card">
+          <AlertCircle size={20} />
+          <p>{error}</p>
+
+          <button
+            type="button"
+            onClick={() => setRefreshKey((prev) => prev + 1)}
+          >
+            <RefreshCw size={16} />
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Statistics */}
       <div className="scholarship-stats-grid">
@@ -182,7 +317,7 @@ function ManageScholarships() {
           </div>
           <div>
             <p>Total Scholarships</p>
-            <h2>{totalScholarships}</h2>
+            <h2>{loading ? "..." : totalScholarships}</h2>
           </div>
         </div>
 
@@ -192,7 +327,7 @@ function ManageScholarships() {
           </div>
           <div>
             <p>Active</p>
-            <h2>{activeCount}</h2>
+            <h2>{loading ? "..." : activeCount}</h2>
           </div>
         </div>
 
@@ -202,7 +337,7 @@ function ManageScholarships() {
           </div>
           <div>
             <p>Pending</p>
-            <h2>{pendingCount}</h2>
+            <h2>{loading ? "..." : pendingCount}</h2>
           </div>
         </div>
 
@@ -212,7 +347,7 @@ function ManageScholarships() {
           </div>
           <div>
             <p>Expired</p>
-            <h2>{expiredCount}</h2>
+            <h2>{loading ? "..." : expiredCount}</h2>
           </div>
         </div>
 
@@ -228,7 +363,9 @@ function ManageScholarships() {
           </div>
 
           <span className="scholarship-record-count">
-            {filteredScholarships.length} records
+            {loading
+              ? "Loading..."
+              : `${filteredScholarships.length} records`}
           </span>
         </div>
 
@@ -285,7 +422,13 @@ function ManageScholarships() {
             </thead>
 
             <tbody>
-              {filteredScholarships.length > 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan="8" className="no-scholarships">
+                    Loading scholarships...
+                  </td>
+                </tr>
+              ) : filteredScholarships.length > 0 ? (
                 filteredScholarships.map((item) => (
                   <tr key={item.id}>
 
@@ -296,8 +439,8 @@ function ManageScholarships() {
                     <td>{item.provider}</td>
                     <td>{item.category}</td>
                     <td>{item.level}</td>
-                    <td>{item.amount}</td>
-                    <td>{item.deadline}</td>
+                    <td>{formatCurrency(item.amount)}</td>
+                    <td>{formatDeadline(item.deadline)}</td>
 
                     <td>
                       <span
@@ -311,6 +454,7 @@ function ManageScholarships() {
                       <div className="scholarship-action-buttons">
 
                         <button
+                          type="button"
                           title="View"
                           onClick={() => setSelectedScholarship(item)}
                         >
@@ -318,6 +462,7 @@ function ManageScholarships() {
                         </button>
 
                         <button
+                          type="button"
                           title="Edit"
                           onClick={() =>
                             navigate("/admin/scholarships/add", {
@@ -329,8 +474,12 @@ function ManageScholarships() {
                         </button>
 
                         <button
+                          type="button"
                           title="Delete"
                           className="delete-scholarship-btn"
+                          disabled={
+                            String(deletingId) === String(item.id)
+                          }
                           onClick={() => handleDelete(item.id)}
                         >
                           <Trash2 size={17} />
@@ -369,6 +518,7 @@ function ManageScholarships() {
               <h2>Scholarship Details</h2>
 
               <button
+                type="button"
                 onClick={() => setSelectedScholarship(null)}
               >
                 <X size={21} />
@@ -381,29 +531,43 @@ function ManageScholarships() {
 
             <div className="scholarship-modal-details">
               <p>
-                <strong>Provider:</strong> {selectedScholarship.provider}
+                <strong>Provider:</strong>{" "}
+                {selectedScholarship.provider}
               </p>
+
               <p>
-                <strong>Type:</strong> {selectedScholarship.type}
+                <strong>Type:</strong>{" "}
+                {selectedScholarship.type}
               </p>
+
               <p>
-                <strong>Category:</strong> {selectedScholarship.category}
+                <strong>Category:</strong>{" "}
+                {selectedScholarship.category}
               </p>
+
               <p>
-                <strong>Education:</strong> {selectedScholarship.level}
+                <strong>Education:</strong>{" "}
+                {selectedScholarship.level}
               </p>
+
               <p>
-                <strong>Amount:</strong> {selectedScholarship.amount}
+                <strong>Amount:</strong>{" "}
+                {formatCurrency(selectedScholarship.amount)}
               </p>
+
               <p>
-                <strong>Deadline:</strong> {selectedScholarship.deadline}
+                <strong>Deadline:</strong>{" "}
+                {formatDeadline(selectedScholarship.deadline)}
               </p>
+
               <p>
-                <strong>Status:</strong> {selectedScholarship.status}
+                <strong>Status:</strong>{" "}
+                {selectedScholarship.status}
               </p>
             </div>
 
             <button
+              type="button"
               className="scholarship-modal-close-btn"
               onClick={() => setSelectedScholarship(null)}
             >

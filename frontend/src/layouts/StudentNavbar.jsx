@@ -1,85 +1,65 @@
+
 import "./StudentNavbar.css";
-import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
 
-import {
-  Search,
-  Bell,
-  Menu,
-  ChevronDown
-} from "lucide-react";
-
-import DeadlineReminder from "../components/notifications/DeadlineReminder";
-
-function StudentNavbar({ openSidebar }) {
-  const [showDeadlines, setShowDeadlines] = useState(false);
-
+function StudentNavbar() {
   const navigate = useNavigate();
 
-  const handleViewDetails = (scholarship) => {
-    setShowDeadlines(false);
-    navigate(`/scholarship/${scholarship.id}`);
-  };
+  const storedUser =
+    sessionStorage.getItem("user") ||
+    localStorage.getItem("user");
 
-  const handleGoToSaved = () => {
-    setShowDeadlines(false);
-    navigate("/saved");
-  };
+  let user = {};
+
+  try {
+    user = storedUser ? JSON.parse(storedUser) : {};
+  } catch {
+    user = {};
+  }
+
+  const userName =
+  user.name ||
+  user.full_name ||
+  [user.first_name, user.last_name].filter(Boolean).join(" ") ||
+  user.username ||
+  "Student";
+
+  const userInitials = userName
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join("");
 
   return (
-    <>
-      <header className="student-navbar">
+    <header className="student-navbar">
 
-        <button
-          className="student-menu-button"
-          onClick={openSidebar}
-          aria-label="Open navigation menu"
-        >
-          <Menu size={24} />
-        </button>
+      <div className="student-navbar-right">
 
-        <div className="student-search-box">
-          <Search size={19} />
-          <input
-            type="text"
-            placeholder="Search scholarships..."
-          />
-        </div>
-
-        <div className="student-navbar-right">
-
-          <button
-            className="student-notification-button"
-            onClick={() => setShowDeadlines(true)}
-            aria-label="Notifications"
-          >
-            <Bell size={22} />
-            <span className="student-notification-dot"></span>
-          </button>
-
-          <div className="student-navbar-profile">
-            <div className="student-navbar-avatar">
-              AS
-            </div>
-
-            <div className="student-navbar-user">
-              <strong>Aarav Sharma</strong>
-              <span>MCA Student</span>
-            </div>
-
-            <ChevronDown size={16} />
+        <div className="student-navbar-profile">
+          <div className="student-navbar-avatar">
+            {userInitials || "S"}
           </div>
 
+          <div className="student-navbar-user">
+            <strong>{userName}</strong>
+            <span>MCA Student</span>
+          </div>
         </div>
-      </header>
 
-      <DeadlineReminder
-        isOpen={showDeadlines}
-        onClose={() => setShowDeadlines(false)}
-        onViewDetails={handleViewDetails}
-        onGoToSaved={handleGoToSaved}
-      />
-    </>
+        <button
+          className="student-profile-toggle"
+          onClick={() => navigate("/profile")}
+          aria-label="View Student Profile"
+          title="View Profile"
+        >
+          <ChevronRight size={22} />
+        </button>
+
+      </div>
+
+    </header>
   );
 }
 

@@ -2,6 +2,7 @@
 .admin-settings-page {
   width: 100%;
   padding: 28px;
+  box-sizing: border-box;
   color: #20243a;
 }
 
@@ -9,6 +10,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 15px;
   margin-bottom: 25px;
 }
 
@@ -24,14 +26,19 @@
   font-size: 14px;
 }
 
-.admin-settings-heading-icon {
+.admin-settings-heading-icon,
+.admin-settings-section-icon {
   display: grid;
   place-items: center;
+  flex-shrink: 0;
+  color: #6556c7;
+  background: #f0edff;
+}
+
+.admin-settings-heading-icon {
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  color: #6556c7;
-  background: #f0edff;
 }
 
 .admin-settings-card {
@@ -40,6 +47,7 @@
   border: 1px solid #eceef3;
   border-radius: 12px;
   background: #fff;
+  box-shadow: 0 2px 8px rgba(30, 35, 70, 0.025);
 }
 
 .admin-settings-section-heading {
@@ -50,14 +58,9 @@
 }
 
 .admin-settings-section-icon {
-  display: grid;
-  place-items: center;
   width: 42px;
   height: 42px;
-  flex-shrink: 0;
   border-radius: 10px;
-  color: #6556c7;
-  background: #f0edff;
 }
 
 .admin-settings-section-heading h2 {
@@ -82,6 +85,7 @@
   display: flex;
   flex-direction: column;
   gap: 9px;
+  min-width: 0;
 }
 
 .admin-settings-field label {
@@ -107,42 +111,10 @@
   box-shadow: 0 0 0 3px rgba(101, 86, 199, 0.09);
 }
 
-.admin-notification-options {
-  display: flex;
-  flex-direction: column;
-}
-
-.admin-notification-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-  padding: 16px 0;
-  border-top: 1px solid #f0f1f5;
-  cursor: pointer;
-}
-
-.admin-notification-option:first-child {
-  border-top: none;
-}
-
-.admin-notification-option strong {
-  color: #393d50;
-  font-size: 13px;
-}
-
-.admin-notification-option p {
-  margin: 5px 0 0;
-  color: #85899a;
-  font-size: 12px;
-}
-
-.admin-notification-option input {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-  accent-color: #6556c7;
-  cursor: pointer;
+.admin-settings-field input:disabled {
+  color: #777b8c;
+  background: #f7f7fa;
+  cursor: not-allowed;
 }
 
 .admin-settings-message {
@@ -152,6 +124,16 @@
   border-radius: 8px;
   background: #effaf4;
   color: #21845f;
+  font-size: 13px;
+}
+
+.admin-settings-error {
+  margin-bottom: 16px;
+  padding: 12px 15px;
+  border: 1px solid #f2cccc;
+  border-radius: 8px;
+  background: #fff3f3;
+  color: #b54747;
   font-size: 13px;
 }
 
@@ -175,16 +157,6 @@
   font-weight: 600;
 }
 
-.admin-settings-reset-btn {
-  border: 1px solid #e3e5ec;
-  background: #fff;
-  color: #62677a;
-}
-
-.admin-settings-reset-btn:hover {
-  background: #f7f7fa;
-}
-
 .admin-settings-save-btn {
   border: 1px solid #6556c7;
   background: #6556c7;
@@ -193,6 +165,21 @@
 
 .admin-settings-save-btn:hover {
   background: #5546b4;
+}
+
+.admin-settings-save-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.admin-settings-logout-btn {
+  border: 1px solid #f0cccc;
+  background: #fff5f5;
+  color: #c04444;
+}
+
+.admin-settings-logout-btn:hover {
+  background: #ffeaea;
 }
 
 @media (max-width: 700px) {
@@ -209,10 +196,21 @@
   }
 
   .admin-settings-actions {
-    flex-direction: column-reverse;
+    flex-direction: column;
   }
 
   .admin-settings-actions button {
     width: 100%;
+  }
+}
+
+@media (max-width: 420px) {
+  .admin-settings-heading h1 {
+    font-size: 22px;
+  }
+
+  .admin-settings-heading-icon {
+    width: 42px;
+    height: 42px;
   }
 }

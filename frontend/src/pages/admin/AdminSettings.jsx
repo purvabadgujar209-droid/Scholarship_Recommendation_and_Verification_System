@@ -1,237 +1,445 @@
 
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+
 import {
   Settings,
   User,
   Bell,
   Globe,
+  LockKeyhole,
+  LogOut,
   Save,
-  RotateCcw,
+  LoaderCircle,
 } from "lucide-react";
 
+import api from "../../api/axios";
 import "./AdminSettings.css";
 
-const STORAGE_KEY = "scholarspot_admin_settings";
-
-const defaultSettings = {
-  adminName: "Administrator",
-  adminEmail: "admin@scholarspot.com",
-  platformName: "ScholarSpot",
-  supportEmail: "support@scholarspot.com",
-  emailNotifications: true,
-  applicationAlerts: true,
-  scholarshipAlerts: true,
-};
-
 function AdminSettings() {
-  const [settings, setSettings] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved
-        ? { ...defaultSettings, ...JSON.parse(saved) }
-        : defaultSettings;
-    } catch {
-      return defaultSettings;
-    }
+  const navigate = useNavigate();
+
+  const [admin, setAdmin] = useState({
+    name: "",
+    email: "",
   });
 
+  const [passwords, setPasswords] = useState({
+    current_password: "",
+    new_password: "",
+    confirm_password: "",
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
 
+  // Fetch authenticated administrator details
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-  }, [settings]);
+    const fetchAdminDetails = async () => {
+      try {
+        setLoading(true);
+        setError("");
 
-  const handleChange = (event) => {
-    const { name, value, type, checked } = event.target;
+        const response = await api.get("auth/me/");
+        const data = response.data?.user || response.data || {};
 
-    setSettings((previous) => ({
+        setAdmin({
+          name:
+            data.name ||
+            data.full_name ||
+            data.username ||
+            "",
+          email: data.email || "",
+        });
+      } catch (err) {
+        console.error("Error loading admin details:", err);
+
+        setError(
+          err.response?.data?.detail ||
+            "Unable to load administrator information."
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchAdminDetails();
+  }, []);
+
+  const handlePasswordChange = (event) => {
+    const { name, value } = event.target;
+
+    setPasswords((previous) => ({
       ...previous,
-      [name]: type === "checkbox" ? checked : value,
+      [name]: value,
     }));
 
     setMessage("");
+    setError("");
   };
 
-  const handleSave = (event) => {
+  // Change administrator password
+  const handleSave = async (event) => {
     event.preventDefault();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-    setMessage("Settings saved successfully.");
+
+    setMessage("");
+    setError("");
+
+    if (
+      !passwords.current_password ||
+      !passwords.new_password ||
+      !passwords.confirm_password
+    ) {
+      setError("Please fill in all password fields.");
+      return;
+    }
+
+    if (passwords.new_password !== passwords.confirm_password) {
+      setError("New password and confirm password do not match.");
+      return;
+    }
+
+    if (passwords.new_password.length < 8) {
+      setError("New password must contain at least 8 characters.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+
+      await api.post("auth/change-password/", {
+        current_password: passwords.current_password,
+        new_password: passwords.new_password,
+        confirm_password: passwords.confirm_password,
+      });
+
+      setPasswords({
+        current_password: "",
+        new_password: "",
+        confirm_password: "",
+      });
+
+      setMessage("Password changed successfully.");
+    } catch (err) {
+      console.error("Password change failed:", err);
+
+      const responseData = err.response?.data;
+
+      setError(
+        responseData?.detail ||
+          responseData?.message ||
+          "Unable to change password. Please check your current password."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleReset = () => {
-    setSettings(defaultSettings);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultSettings));
-    setMessage("Settings restored to default values.");
+  // Logout administrator
+  const handleLogout = async () => {
+    try {
+      setLoggingOut(true);
+
+      await api.post("auth/logout/");
+    } catch (err) {
+      console.error("Logout API error:", err);
+    } finally {
+      // Clear locally stored authentication information
+      localStorage.removeItem("access");
+      localStorage.removeItem("refresh");
+      sessionStorage.removeItem("access");
+      sessionStorage.removeItem("refresh");
+
+      setLoggingOut(false);
+      navigate("/login", { replace: true });
+    }
   };
 
   return (
     <div className="admin-settings-page">
+
+      {/* Page Header */}
+
       <div className="admin-settings-heading">
         <div>
           <h1>Admin Settings</h1>
-          <p>Manage your administrator account and platform preferences.</p>
+          <p>
+            Manage your administrator account and account security.
+          </p>
         </div>
+
         <div className="admin-settings-heading-icon">
           <Settings size={24} />
         </div>
       </div>
 
-      <form onSubmit={handleSave}>
-        <section className="admin-settings-card">
-          <div className="admin-settings-section-heading">
-            <div className="admin-settings-section-icon">
-              <User size={20} />
-            </div>
-            <div>
-              <h2>Administrator Profile</h2>
-              <p>Manage your administrator account information.</p>
-            </div>
+      {/* Administrator Profile */}
+
+      <section className="admin-settings-card">
+
+        <div className="admin-settings-section-heading">
+          <div className="admin-settings-section-icon">
+            <User size={20} />
           </div>
 
+          <div>
+            <h2>Administrator Profile</h2>
+            <p>
+              Your authenticated administrator account information.
+            </p>
+          </div>
+        </div>
+
+        {loading ? (
+          <p>Loading administrator information...</p>
+        ) : (
           <div className="admin-settings-fields">
+
             <div className="admin-settings-field">
-              <label htmlFor="adminName">Full Name</label>
+              <label>Full Name</label>
               <input
-                id="adminName"
-                name="adminName"
                 type="text"
-                value={settings.adminName}
-                onChange={handleChange}
-                placeholder="Enter administrator name"
-                required
+                value={admin.name || "Not available"}
+                readOnly
               />
             </div>
 
             <div className="admin-settings-field">
-              <label htmlFor="adminEmail">Email Address</label>
+              <label>Email Address</label>
               <input
-                id="adminEmail"
-                name="adminEmail"
                 type="email"
-                value={settings.adminEmail}
-                onChange={handleChange}
-                placeholder="Enter administrator email"
-                required
-              />
-            </div>
-          </div>
-        </section>
-
-        <section className="admin-settings-card">
-          <div className="admin-settings-section-heading">
-            <div className="admin-settings-section-icon">
-              <Globe size={20} />
-            </div>
-            <div>
-              <h2>Platform Information</h2>
-              <p>Manage the basic information displayed for your platform.</p>
-            </div>
-          </div>
-
-          <div className="admin-settings-fields">
-            <div className="admin-settings-field">
-              <label htmlFor="platformName">Platform Name</label>
-              <input
-                id="platformName"
-                name="platformName"
-                type="text"
-                value={settings.platformName}
-                onChange={handleChange}
-                placeholder="Enter platform name"
-                required
+                value={admin.email || "Not available"}
+                readOnly
               />
             </div>
 
-            <div className="admin-settings-field">
-              <label htmlFor="supportEmail">Support Email</label>
-              <input
-                id="supportEmail"
-                name="supportEmail"
-                type="email"
-                value={settings.supportEmail}
-                onChange={handleChange}
-                placeholder="Enter support email"
-                required
-              />
-            </div>
-          </div>
-        </section>
-
-        <section className="admin-settings-card">
-          <div className="admin-settings-section-heading">
-            <div className="admin-settings-section-icon">
-              <Bell size={20} />
-            </div>
-            <div>
-              <h2>Notification Preferences</h2>
-              <p>Choose which notifications you want to receive.</p>
-            </div>
-          </div>
-
-          <div className="admin-notification-options">
-            <label className="admin-notification-option">
-              <div>
-                <strong>Email Notifications</strong>
-                <p>Receive general platform notifications.</p>
-              </div>
-              <input
-                type="checkbox"
-                name="emailNotifications"
-                checked={settings.emailNotifications}
-                onChange={handleChange}
-              />
-            </label>
-
-            <label className="admin-notification-option">
-              <div>
-                <strong>Application Alerts</strong>
-                <p>Receive alerts when students submit applications.</p>
-              </div>
-              <input
-                type="checkbox"
-                name="applicationAlerts"
-                checked={settings.applicationAlerts}
-                onChange={handleChange}
-              />
-            </label>
-
-            <label className="admin-notification-option">
-              <div>
-                <strong>Scholarship Alerts</strong>
-                <p>Receive alerts about scholarship updates.</p>
-              </div>
-              <input
-                type="checkbox"
-                name="scholarshipAlerts"
-                checked={settings.scholarshipAlerts}
-                onChange={handleChange}
-              />
-            </label>
-          </div>
-        </section>
-
-        {message && (
-          <div className="admin-settings-message" role="status">
-            {message}
           </div>
         )}
 
+      </section>
+
+      {/* Platform Information */}
+
+      <section className="admin-settings-card">
+
+        <div className="admin-settings-section-heading">
+          <div className="admin-settings-section-icon">
+            <Globe size={20} />
+          </div>
+
+          <div>
+            <h2>Platform Information</h2>
+            <p>
+              General information about the ScholarSpot platform.
+            </p>
+          </div>
+        </div>
+
+        <div className="admin-settings-fields">
+
+          <div className="admin-settings-field">
+            <label>Platform Name</label>
+            <input
+              type="text"
+              value="ScholarSpot"
+              readOnly
+            />
+          </div>
+
+          <div className="admin-settings-field">
+            <label>Account Role</label>
+            <input
+              type="text"
+              value="Administrator"
+              readOnly
+            />
+          </div>
+
+        </div>
+
+      </section>
+
+      {/* Notification Information */}
+
+      <section className="admin-settings-card">
+
+        <div className="admin-settings-section-heading">
+          <div className="admin-settings-section-icon">
+            <Bell size={20} />
+          </div>
+
+          <div>
+            <h2>Notification Management</h2>
+            <p>
+              Monitor scholarship reminders and notification delivery.
+            </p>
+          </div>
+        </div>
+
+        <div className="admin-settings-fields">
+          <p>
+            Visit Notifications & Reminders to monitor reminder
+            schedules, delivery methods, and notification statuses.
+          </p>
+
+          <button
+            type="button"
+            className="admin-settings-save-btn"
+            onClick={() => navigate("/admin/notifications")}
+          >
+            <Bell size={17} />
+            View Notifications
+          </button>
+        </div>
+
+      </section>
+
+      {/* Change Password */}
+
+      <form onSubmit={handleSave}>
+
+        <section className="admin-settings-card">
+
+          <div className="admin-settings-section-heading">
+            <div className="admin-settings-section-icon">
+              <LockKeyhole size={20} />
+            </div>
+
+            <div>
+              <h2>Change Password</h2>
+              <p>
+                Update your administrator account password securely.
+              </p>
+            </div>
+          </div>
+
+          <div className="admin-settings-fields">
+
+            <div className="admin-settings-field">
+              <label htmlFor="current_password">
+                Current Password
+              </label>
+
+              <input
+                id="current_password"
+                name="current_password"
+                type="password"
+                value={passwords.current_password}
+                onChange={handlePasswordChange}
+                placeholder="Enter current password"
+                autoComplete="current-password"
+                required
+              />
+            </div>
+
+            <div className="admin-settings-field">
+              <label htmlFor="new_password">
+                New Password
+              </label>
+
+              <input
+                id="new_password"
+                name="new_password"
+                type="password"
+                value={passwords.new_password}
+                onChange={handlePasswordChange}
+                placeholder="Enter new password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+              />
+            </div>
+
+            <div className="admin-settings-field">
+              <label htmlFor="confirm_password">
+                Confirm New Password
+              </label>
+
+              <input
+                id="confirm_password"
+                name="confirm_password"
+                type="password"
+                value={passwords.confirm_password}
+                onChange={handlePasswordChange}
+                placeholder="Confirm new password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+              />
+            </div>
+
+          </div>
+
+          {message && (
+            <div className="admin-settings-message" role="status">
+              {message}
+            </div>
+          )}
+
+          {error && (
+            <div className="admin-settings-message" role="alert">
+              {error}
+            </div>
+          )}
+
+          <div className="admin-settings-actions">
+
+            <button
+              type="submit"
+              className="admin-settings-save-btn"
+              disabled={saving}
+            >
+              {saving ? (
+                <LoaderCircle size={17} />
+              ) : (
+                <Save size={17} />
+              )}
+
+              {saving ? "Updating..." : "Update Password"}
+            </button>
+
+          </div>
+
+        </section>
+
+      </form>
+
+      {/* Logout */}
+
+      <section className="admin-settings-card">
+
+        <div className="admin-settings-section-heading">
+          <div className="admin-settings-section-icon">
+            <LogOut size={20} />
+          </div>
+
+          <div>
+            <h2>Logout</h2>
+            <p>
+              Sign out from your administrator account.
+            </p>
+          </div>
+        </div>
+
         <div className="admin-settings-actions">
+
           <button
             type="button"
             className="admin-settings-reset-btn"
-            onClick={handleReset}
+            onClick={handleLogout}
+            disabled={loggingOut}
           >
-            <RotateCcw size={16} />
-            Reset to Default
+            <LogOut size={17} />
+            {loggingOut ? "Logging out..." : "Logout"}
           </button>
 
-          <button type="submit" className="admin-settings-save-btn">
-            <Save size={17} />
-            Save Changes
-          </button>
         </div>
-      </form>
+
+      </section>
+
     </div>
   );
 }

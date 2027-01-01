@@ -5,64 +5,101 @@ import {
   ArrowLeft,
   ShieldCheck,
   Eye,
-  EyeOff
+  EyeOff,
 } from "lucide-react";
 
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import AuthLayout from "../components/AuthLayout";
+import api from "../api/axios";
 import "../Auth.css";
 
 function ForgotPassword() {
+  const navigate = useNavigate();
 
-  // Step management
   const [step, setStep] = useState(1);
 
-  // Form states
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  // Security states
   const [resetToken, setResetToken] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  // Loading and messages
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
-  // Django backend URL from .env
-  const API = import.meta.env.VITE_API_BASE_URL;
+  const getErrorMessage = (error, fallback) => {
+    const data = error.response?.data;
+
+    if (!data) {
+      return fallback;
+    }
+
+    if (typeof data === "string") {
+      return data;
+    }
+
+    const mainMessage = data.message || data.detail || data.error;
+
+    if (typeof mainMessage === "string") {
+      return mainMessage;
+    }
+
+    if (Array.isArray(mainMessage)) {
+      return mainMessage.join(" ");
+    }
+
+    for (const value of Object.values(data)) {
+      if (typeof value === "string") {
+        return value;
+      }
+
+      if (Array.isArray(value) && value.length > 0) {
+        return value.join(" ");
+      }
+    }
+
+    return fallback;
+  };
 
   // STEP 1: SEND OTP
   const sendOTP = async (e) => {
     e.preventDefault();
+
+    if (loading) return;
+
+    const cleanEmail = email.trim();
+
+    if (!cleanEmail) {
+      setMessage("Please enter your registered email address.");
+      return;
+    }
+
     setLoading(true);
     setMessage("");
 
     try {
-      const response = await fetch(
-        `${API}/api/auth/forgot-password/`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({ email })
-        }
-      );
+      await api.post("auth/forgot-password/", {
+        email: cleanEmail,
+      });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Unable to send OTP.");
-      }
-
+      setEmail(cleanEmail);
       setStep(2);
-      setMessage("OTP request successful. Check your email.");
+      setOtp("");
+      setResetToken("");
 
+      setMessage(
+        "If an account matches this email, an OTP will be sent. Please check your inbox."
+      );
     } catch (error) {
-      setMessage(error.message);
+      setMessage(
+        getErrorMessage(
+          error,
+          "Unable to process your request. Please try again."
+        )
+      );
     } finally {
       setLoading(false);
     }
@@ -71,35 +108,41 @@ function ForgotPassword() {
   // STEP 2: VERIFY OTP
   const verifyOTP = async (e) => {
     e.preventDefault();
+
+    if (loading) return;
+
+    if (!/^\d{6}$/.test(otp)) {
+      setMessage("Please enter a valid 6-digit OTP.");
+      return;
+    }
+
     setLoading(true);
     setMessage("");
 
     try {
-      const response = await fetch(
-        `${API}/api/auth/verify-reset-otp/`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            email,
-            otp
-          })
-        }
-      );
+      const response = await api.post("auth/verify-otp/", {
+        email,
+        otp,
+      });
 
-      const data = await response.json();
+      const token = response.data?.reset_token;
 
-      if (!response.ok) {
-        throw new Error(data.message || "Invalid or expired OTP.");
+      if (!token) {
+        throw new Error(
+          "Reset token was not received from the server."
+        );
       }
 
-      setResetToken(data.reset_token);
+      setResetToken(token);
       setStep(3);
-
+      setMessage("");
     } catch (error) {
-      setMessage(error.message);
+      setMessage(
+        getErrorMessage(
+          error,
+          "Invalid or expired OTP. Please try again."
+        )
+      );
     } finally {
       setLoading(false);
     }
@@ -108,6 +151,10 @@ function ForgotPassword() {
   // STEP 3: RESET PASSWORD
   const resetPassword = async (e) => {
     e.preventDefault();
+
+    if (loading) return;
+
+    setMessage("");
 
     if (password.length < 8) {
       setMessage("Password must contain at least 8 characters.");
@@ -119,45 +166,44 @@ function ForgotPassword() {
       return;
     }
 
+    if (!resetToken) {
+      setMessage("Please verify your OTP again.");
+      setStep(2);
+      return;
+    }
+
     setLoading(true);
-    setMessage("");
 
     try {
-      const response = await fetch(
-        `${API}/api/auth/reset-password/`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            email,
-            reset_token: resetToken,
-            new_password: password
-          })
-        }
-      );
+      await api.post("auth/reset-password/", {
+        email,
+        reset_token: resetToken,
+        new_password: password,
+        confirm_password: confirmPassword,
+      });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Password reset failed.");
-      }
+      setOtp("");
+      setPassword("");
+      setConfirmPassword("");
+      setResetToken("");
 
       setStep(4);
-
+      setMessage("");
     } catch (error) {
-      setMessage(error.message);
+      setMessage(
+        getErrorMessage(
+          error,
+          "Password reset failed. Please try again."
+        )
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <AuthLayout>
-
+    <AuthLayout page="forgot-password">
       <div className="auth-heading">
-
         <span>ACCOUNT RECOVERY</span>
 
         <h2>
@@ -180,33 +226,30 @@ function ForgotPassword() {
           {step === 4 &&
             "Your password has been successfully updated."}
         </p>
-
       </div>
 
       {/* STEP 1: EMAIL */}
-
       {step === 1 && (
-
         <form onSubmit={sendOTP} className="auth-form">
-
           <div className="form-group">
-
-            <label>Email address</label>
+            <label htmlFor="recovery-email">Email address</label>
 
             <div className="input-wrapper">
-
               <input
+                id="recovery-email"
                 type="email"
                 placeholder="you@gmail.com"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setMessage("");
+                }}
+                autoComplete="email"
                 required
               />
 
               <Mail size={20} />
-
             </div>
-
           </div>
 
           <button
@@ -216,33 +259,29 @@ function ForgotPassword() {
           >
             {loading ? "Sending OTP..." : "Send OTP"}
           </button>
-
         </form>
-
       )}
 
       {/* STEP 2: OTP */}
-
       {step === 2 && (
-
         <form onSubmit={verifyOTP} className="auth-form">
-
           <div className="form-group">
-
-            <label>Enter 6-digit OTP</label>
+            <label htmlFor="otp">Enter 6-digit OTP</label>
 
             <input
+              id="otp"
               type="text"
               inputMode="numeric"
               maxLength={6}
+              pattern="[0-9]{6}"
               placeholder="Enter OTP"
               value={otp}
-              onChange={(e) =>
-                setOtp(e.target.value.replace(/\D/g, ""))
-              }
+              onChange={(e) => {
+                setOtp(e.target.value.replace(/\D/g, ""));
+                setMessage("");
+              }}
               required
             />
-
           </div>
 
           <button
@@ -261,28 +300,26 @@ function ForgotPassword() {
           >
             Resend OTP
           </button>
-
         </form>
-
       )}
 
       {/* STEP 3: NEW PASSWORD */}
-
       {step === 3 && (
-
         <form onSubmit={resetPassword} className="auth-form">
-
           <div className="form-group">
-
-            <label>New password</label>
+            <label htmlFor="new-password">New password</label>
 
             <div className="input-wrapper">
-
               <input
+                id="new-password"
                 type={showPassword ? "text" : "password"}
                 placeholder="At least 8 characters"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setMessage("");
+                }}
+                autoComplete="new-password"
                 minLength={8}
                 required
               />
@@ -290,28 +327,52 @@ function ForgotPassword() {
               <button
                 type="button"
                 className="password-toggle"
-                onClick={() => setShowPassword(!showPassword)}
-                aria-label="Toggle password visibility"
+                onClick={() =>
+                  setShowPassword((previous) => !previous)
+                }
+                aria-label={
+                  showPassword ? "Hide password" : "Show password"
+                }
               >
                 {showPassword ? <EyeOff /> : <Eye />}
               </button>
-
             </div>
-
           </div>
 
           <div className="form-group">
+            <label htmlFor="confirm-new-password">
+              Confirm new password
+            </label>
 
-            <label>Confirm new password</label>
+            <div className="input-wrapper">
+              <input
+                id="confirm-new-password"
+                type={showConfirmPassword ? "text" : "password"}
+                placeholder="Re-enter your password"
+                value={confirmPassword}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value);
+                  setMessage("");
+                }}
+                autoComplete="new-password"
+                required
+              />
 
-            <input
-              type="password"
-              placeholder="Re-enter your password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-            />
-
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() =>
+                  setShowConfirmPassword((previous) => !previous)
+                }
+                aria-label={
+                  showConfirmPassword
+                    ? "Hide confirm password"
+                    : "Show confirm password"
+                }
+              >
+                {showConfirmPassword ? <EyeOff /> : <Eye />}
+              </button>
+            </div>
           </div>
 
           <button
@@ -321,17 +382,12 @@ function ForgotPassword() {
           >
             {loading ? "Updating..." : "Reset Password"}
           </button>
-
         </form>
-
       )}
 
       {/* STEP 4: SUCCESS */}
-
       {step === 4 && (
-
         <div className="reset-success">
-
           <ShieldCheck size={55} />
 
           <h3>Password updated!</h3>
@@ -341,36 +397,28 @@ function ForgotPassword() {
             You can now log in using your new password.
           </p>
 
-          <Link
-            to="/login"
+          <button
+            type="button"
             className="auth-submit login-reset-link"
+            onClick={() => navigate("/login", { replace: true })}
           >
             Go to Login
-          </Link>
-
+          </button>
         </div>
-
       )}
 
-      {/* ERROR AND STATUS MESSAGE */}
-
       {message && (
-
         <p className="reset-message" role="alert">
           {message}
         </p>
-
       )}
 
       {step !== 4 && (
-
         <Link to="/login" className="back-login">
           <ArrowLeft size={17} />
           Back to Login
         </Link>
-
       )}
-
     </AuthLayout>
   );
 }

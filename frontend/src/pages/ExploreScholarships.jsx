@@ -22,7 +22,7 @@ const scholarshipColors = [
   "slate",
 ];
 
-// Handles array responses and paginated responses.
+// Handles normal arrays and paginated API responses.
 const getArray = (value, possibleKeys = []) => {
   if (Array.isArray(value)) return value;
 
@@ -35,6 +35,30 @@ const getArray = (value, possibleKeys = []) => {
   }
 
   return [];
+};
+
+// Gets the scholarship ID from different supported response shapes.
+const getScholarshipId = (item) => {
+  return (
+    item?.scholarship_id ??
+    item?.scholarship?.scholarship_id ??
+    item?.scholarship?.id ??
+    item?.id ??
+    null
+  );
+};
+
+// Makes status values consistent for display and filtering.
+const formatStatus = (value) => {
+  const normalized = String(value || "").trim().toLowerCase();
+
+  if (normalized === "active") return "Active";
+  if (normalized === "closing soon") return "Closing Soon";
+  if (normalized === "closed" || normalized === "expired") {
+    return "Closed";
+  }
+
+  return value || "Unknown";
 };
 
 function ExploreScholarships() {
@@ -54,7 +78,7 @@ function ExploreScholarships() {
   const [incomeLimit, setIncomeLimit] = useState("Any income limit");
   const [status, setStatus] = useState("All statuses");
 
-  // Backend saved scholarship IDs.
+  // Saved scholarship IDs.
   const [savedIds, setSavedIds] = useState([]);
   const [savingId, setSavingId] = useState(null);
   const [actionError, setActionError] = useState("");
@@ -69,63 +93,66 @@ function ExploreScholarships() {
       setActionError("");
 
       try {
-        const scholarshipResponse = await api.get(
-          "scholarships/"
-        );
+        const scholarshipResponse = await api.get("scholarships/");
 
         const scholarshipData = getArray(
           scholarshipResponse.data,
           ["results", "scholarships"]
         );
 
-        const formattedScholarships = scholarshipData.map(
-          (item, index) => ({
-            id: item.scholarship_id,
-            initial:
-              item.scholarship_name
-                ?.charAt(0)
-                ?.toUpperCase() || "S",
+        const formattedScholarships = scholarshipData
+          .map((item, index) => {
+            const id = getScholarshipId(item);
 
-            category:
-              item.applicable_category || "General",
+            return {
+              id,
 
-            name:
-              item.scholarship_name || "Scholarship",
+              initial:
+                item.scholarship_name
+                  ?.charAt(0)
+                  ?.toUpperCase() || "S",
 
-            provider:
-              item.provider_name || "Provider not specified",
+              category:
+                item.applicable_category || "General",
 
-            amount:
-              item.amount ?? "Not specified",
+              name:
+                item.scholarship_name || "Scholarship",
 
-            course:
-              item.eligible_course || "Not specified",
+              provider:
+                item.provider_name || "Provider not specified",
 
-            deadline:
-              item.deadline || null,
+              amount:
+                item.amount ?? "Not specified",
 
-            status:
-              item.scholarship_status || "Unknown",
+              course:
+                item.eligible_course || "Not specified",
 
-            verificationStatus:
-              item.verification_status || "Status unavailable",
+              deadline:
+                item.deadline || null,
 
-            income:
-              item.income_limit === null ||
-              item.income_limit === undefined ||
-              item.income_limit === ""
-                ? null
-                : Number(item.income_limit),
+              status:
+                formatStatus(item.scholarship_status),
 
-            color:
-              scholarshipColors[
-                index % scholarshipColors.length
-              ],
+              verificationStatus:
+                item.verification_status || "Status unavailable",
 
-            description:
-              item.description || "",
+              income:
+                item.income_limit === null ||
+                item.income_limit === undefined ||
+                item.income_limit === ""
+                  ? null
+                  : Number(item.income_limit),
+
+              color:
+                scholarshipColors[
+                  index % scholarshipColors.length
+                ],
+
+              description:
+                item.description || "",
+            };
           })
-        );
+          .filter((item) => item.id !== null);
 
         if (isMounted) {
           setScholarships(formattedScholarships);
@@ -153,16 +180,20 @@ function ExploreScholarships() {
         );
 
         if (isMounted) {
-          setSavedIds(
-            savedData
-              .map((item) => item.scholarship_id)
-              .filter((id) => id !== null && id !== undefined)
-          );
+          const ids = savedData
+            .map(getScholarshipId)
+            .filter(
+              (id) => id !== null && id !== undefined
+            )
+            .map(String);
+
+          setSavedIds(ids);
         }
       } catch (err) {
         if (isMounted) {
           setActionError(
             err.response?.data?.detail ||
+              err.response?.data?.message ||
               "Unable to load your saved scholarships."
           );
         }
@@ -192,7 +223,7 @@ function ExploreScholarships() {
 
       const matchesCategory =
         category === "All categories" ||
-        item.category === category;
+        item.category.toLowerCase() === category.toLowerCase();
 
       const matchesIncome =
         incomeLimit === "Any income limit" ||
@@ -204,7 +235,7 @@ function ExploreScholarships() {
 
       const matchesStatus =
         status === "All statuses" ||
-        item.status === status;
+        item.status.toLowerCase() === status.toLowerCase();
 
       return (
         matchesSearch &&
@@ -223,11 +254,14 @@ function ExploreScholarships() {
 
   // Save or remove scholarship through backend.
   const toggleSave = async (id) => {
-    if (savingId !== null) return;
+    if (savingId !== null || id === null || id === undefined) {
+      return;
+    }
 
-    const alreadySaved = savedIds.includes(id);
+    const normalizedId = String(id);
+    const alreadySaved = savedIds.includes(normalizedId);
 
-    setSavingId(id);
+    setSavingId(normalizedId);
     setActionError("");
 
     try {
@@ -237,7 +271,9 @@ function ExploreScholarships() {
         );
 
         setSavedIds((previous) =>
-          previous.filter((savedId) => savedId !== id)
+          previous.filter(
+            (savedId) => savedId !== normalizedId
+          )
         );
       } else {
         await api.post(
@@ -245,9 +281,9 @@ function ExploreScholarships() {
         );
 
         setSavedIds((previous) =>
-          previous.includes(id)
+          previous.includes(normalizedId)
             ? previous
-            : [...previous, id]
+            : [...previous, normalizedId]
         );
       }
 
@@ -490,7 +526,9 @@ function ExploreScholarships() {
         {!loading && !error && (
           <section className="scholarship-grid">
             {filteredScholarships.map((item) => {
-              const isSaved = savedIds.includes(item.id);
+              const isSaved = savedIds.includes(
+                String(item.id)
+              );
 
               return (
                 <article
@@ -577,11 +615,11 @@ function ExploreScholarships() {
                         isSaved ? "saved" : ""
                       }`}
                       onClick={() => toggleSave(item.id)}
-                      disabled={savingId === item.id}
+                      disabled={savingId === String(item.id)}
                     >
                       <Bookmark size={15} />
 
-                      {savingId === item.id
+                      {savingId === String(item.id)
                         ? "Please wait..."
                         : isSaved
                         ? "Saved · Remove"

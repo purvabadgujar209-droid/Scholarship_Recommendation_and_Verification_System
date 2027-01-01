@@ -1,410 +1,303 @@
 
 import { useEffect, useState } from "react";
-import { RefreshCw, ShieldCheck } from "lucide-react";
+import {
+  RefreshCw,
+  Bookmark,
+  BookmarkCheck,
+} from "lucide-react";
 
 import api from "../api/axios";
 import "./RecommendedScholarships.css";
 
-// Handle API array responses.
-function getArray(value) {
-  if (Array.isArray(value)) return value;
-
-  if (value && typeof value === "object") {
-    if (Array.isArray(value.recommendations)) {
-      return value.recommendations;
-    }
-
-    if (Array.isArray(value.results)) {
-      return value.results;
-    }
+function formatAmount(amount) {
+  if (amount === null || amount === undefined || amount === "") {
+    return "Not specified";
   }
 
-  return [];
+  const value = Number(amount);
+
+  if (Number.isNaN(value)) return amount;
+
+  return `₹${value.toLocaleString("en-IN")}`;
 }
 
-// Eligibility status.
-function getEligibilityStatus(status) {
-  switch (String(status || "").toLowerCase()) {
-    case "eligible":
-      return {
-        label: "Eligible",
-        className: "fully",
-      };
+function formatDate(date) {
+  if (!date) return "Not specified";
 
-    case "not_eligible":
-      return {
-        label: "Not eligible",
-        className: "potential",
-      };
+  const parsed = new Date(date);
 
-    case "needs_review":
-      return {
-        label: "Needs review",
-        className: "partial",
-      };
+  if (Number.isNaN(parsed.getTime())) return date;
 
-    default:
-      return {
-        label: "Status unavailable",
-        className: "potential",
-      };
-  }
-}
-
-// Verification status.
-function getVerificationStatus(status) {
-  switch (String(status || "").toLowerCase()) {
-    case "verified":
-      return {
-        label: "Verified",
-        className: "verified",
-      };
-
-    case "pending":
-      return {
-        label: "Pending verification",
-        className: "pending",
-      };
-
-    case "rejected":
-      return {
-        label: "Rejected",
-        className: "rejected",
-      };
-
-    default:
-      return {
-        label: "Status unavailable",
-        className: "unknown",
-      };
-  }
-}
-
-// Format date.
-function formatDate(value) {
-  if (!value) return "Not available";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return String(value);
-  }
-
-  return date.toLocaleDateString("en-IN", {
+  return parsed.toLocaleDateString("en-GB", {
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
 }
 
-// Format scholarship amount.
-function formatAmount(value) {
-  if (
-    value === null ||
-    value === undefined ||
-    value === ""
-  ) {
-    return "Not available";
-  }
+function getMatchScore(scholarship) {
+  const score = Number(
+    scholarship.match_score ??
+    scholarship.match_percentage ??
+    scholarship.match ??
+    0
+  );
 
-  if (typeof value === "number") {
-    return `₹${value.toLocaleString("en-IN")}`;
-  }
-
-  return String(value);
+  return Math.max(0, Math.min(100, score));
 }
 
-// Initial letter.
-function getInitial(name) {
-  return name
-    ? String(name).charAt(0).toUpperCase()
-    : "S";
+function getStatus(score, needsReview) {
+  if (needsReview) return "Potential Match";
+  if (score >= 90) return "Fully Matched";
+  if (score >= 75) return "Partially Matched";
+  return "Potential Match";
 }
 
-// Match percentage circle.
-function MatchCircle({ percentage }) {
-  const score = Number(percentage);
-
-  const validScore = Number.isFinite(score)
-    ? Math.min(100, Math.max(0, score))
-    : null;
-
+function ProgressRing({ percentage }) {
   return (
     <div
-      className="match-circle"
+      className="match-ring"
       style={{
-        "--match-value": `${
-          (validScore || 0) * 3.6
-        }deg`,
+        background: `conic-gradient(#269b70 ${percentage * 3.6}deg, #e0f0e9 ${percentage * 3.6}deg 360deg)`,
       }}
     >
-      <div className="match-circle-inner">
-        <strong>
-          {validScore === null
-            ? "--"
-            : `${validScore}%`}
-        </strong>
-
+      <div className="match-ring-inner">
+        <strong>{percentage}%</strong>
         <span>match</span>
       </div>
     </div>
   );
 }
 
-// Scholarship card.
-function ScholarshipCard({ scholarship, index }) {
+function ScholarshipCard({
+  scholarship,
+  index,
+  needsReview,
+  onSave,
+}) {
+  const id = scholarship.scholarship_id ?? scholarship.id;
+  const score = getMatchScore(scholarship);
+
   const name =
-    scholarship.scholarship_name ||
-    scholarship.name ||
+    scholarship.scholarship_name ??
+    scholarship.name ??
     "Scholarship";
 
-  const organization =
-    scholarship.provider_name ||
-    scholarship.provider ||
-    "Provider not available";
+  const provider =
+    scholarship.provider_name ??
+    scholarship.provider ??
+    "Provider not specified";
 
-  const eligibility = getEligibilityStatus(
-    scholarship.eligibility_status
+  const amount =
+    scholarship.amount ??
+    scholarship.scholarship_amount;
+
+  const deadline =
+    scholarship.deadline ??
+    scholarship.application_deadline;
+
+  const isSaved = Boolean(
+    scholarship.is_saved ?? scholarship.saved
   );
 
-  const verification = getVerificationStatus(
-    scholarship.verification_status
-  );
-
-  const colors = [
-    "blue",
-    "teal",
-    "purple",
-    "orange",
-  ];
-
-  const rank =
-    scholarship.ranking ??
-    scholarship.rank ??
-    index + 1;
+  const status = getStatus(score, needsReview);
 
   return (
     <article className="recommended-card">
 
-      {/* Rank */}
       <div className="scholarship-rank">
-        <strong>#{rank}</strong>
+        <strong>#{index + 1}</strong>
         <span>RANK</span>
       </div>
 
-      {/* Scholarship initial */}
-      <div
-        className={`scholarship-initial ${
-          colors[index % colors.length]
-        }`}
-      >
-        {getInitial(name)}
+      <div className="scholarship-initial">
+        {name.charAt(0).toUpperCase()}
       </div>
 
-      {/* Scholarship details */}
       <div className="recommended-details">
 
-        <span
-          className={`match-status ${eligibility.className}`}
-        >
-          {eligibility.label}
+        <span className={`match-status ${status
+          .toLowerCase()
+          .replaceAll(" ", "-")}`}>
+          {status}
         </span>
 
-        <h2>{name}</h2>
+        <h3>{name}</h3>
 
         <p className="scholarship-organization">
-          {organization}
+          {provider}
         </p>
 
-        {/* Verification status */}
-        <div className={`recommend-verification ${verification.className}`}>
-          <ShieldCheck size={15} />
-          <span>
-            {verification.label}
-          </span>
-        </div>
-
-        {/* Scholarship information */}
         <div className="scholarship-meta">
 
           <div>
-            <strong>
-              {formatAmount(scholarship.amount)}
-            </strong>
-
+            <strong>{formatAmount(amount)}</strong>
             <span>Scholarship amount</span>
           </div>
 
           <div>
-            <strong>
-              {formatDate(scholarship.deadline)}
-            </strong>
-
+            <strong>{formatDate(deadline)}</strong>
             <span>Application deadline</span>
           </div>
 
         </div>
+
+        <button
+          className="recommend-save-btn"
+          onClick={() => onSave(id, isSaved)}
+          type="button"
+        >
+          {isSaved ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
+          {isSaved ? "Saved" : "Save"}
+        </button>
+
       </div>
 
-      {/* Match score */}
-      <MatchCircle
-        percentage={scholarship.match_score}
-      />
+      <div className="match-ring-wrapper">
+        <ProgressRing percentage={score} />
+      </div>
 
     </article>
   );
 }
 
-// Main page.
 export default function RecommendedScholarships() {
   const [scholarships, setScholarships] = useState([]);
-  const [totalRecommendations, setTotalRecommendations] =
-    useState(0);
-
-  const [needsReview, setNeedsReview] = useState(0);
-
+  const [reviewScholarships, setReviewScholarships] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [refreshKey, setRefreshKey] = useState(0);
 
-  // Fetch recommendations.
-  useEffect(() => {
-    let active = true;
-
-    const fetchRecommendations = async () => {
+  const fetchRecommendations = async () => {
+    try {
       setLoading(true);
       setError("");
 
-      try {
-        const response = await api.get(
-          "recommendations/"
-        );
+      const response = await api.get("recommendations/");
 
-        const responseData = response.data || {};
+      const data = response.data;
 
-        const recommendationList = getArray(
-          responseData
-        );
+      setScholarships(
+        Array.isArray(data.recommendations)
+          ? data.recommendations
+          : []
+      );
 
-        if (!active) return;
+      setReviewScholarships(
+        Array.isArray(data.needs_review)
+          ? data.needs_review
+          : []
+      );
 
-        setScholarships(recommendationList);
+    } catch (err) {
+      console.error("Recommendations error:", err);
+      setError(
+        err.response?.data?.detail ||
+        "Unable to load recommended scholarships."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
-        setTotalRecommendations(
-          responseData.total_recommendations ??
-          recommendationList.length
-        );
-
-        setNeedsReview(
-          responseData.needs_review ?? 0
-        );
-
-      } catch (err) {
-        if (!active) return;
-
-        setError(
-          err.response?.data?.detail ||
-          err.response?.data?.message ||
-          "Unable to load recommended scholarships."
-        );
-
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    };
-
+  useEffect(() => {
     fetchRecommendations();
+  }, []);
 
-    return () => {
-      active = false;
-    };
-  }, [refreshKey]);
+  const handleSave = async (id, isSaved) => {
+    if (!id) return;
+
+    try {
+      if (isSaved) {
+        await api.delete(`recommendations/saved/${id}/`);
+      } else {
+        await api.post(`recommendations/saved/${id}/`);
+      }
+
+      await fetchRecommendations();
+
+    } catch (err) {
+      console.error("Save scholarship error:", err);
+      setError(
+        err.response?.data?.detail ||
+        "Unable to update saved scholarship."
+      );
+    }
+  };
+
+  const allScholarships = [
+    ...scholarships.map((item) => ({
+      ...item,
+      needsReview: false,
+    })),
+    ...reviewScholarships.map((item) => ({
+      ...item,
+      needsReview: true,
+    })),
+  ];
+
+  if (loading) {
+    return (
+      <div className="recommended-page">
+        <p className="recommend-loading">
+          Loading recommended scholarships...
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="recommended-page">
-      <main className="recommended-content">
 
-        {/* Heading */}
+      <div className="recommended-content">
+
         <div className="recommended-heading">
-          <span className="eyebrow">
-            PERSONALIZED FOR YOU
-          </span>
+          <div>
+            <h1>Recommended Scholarships</h1>
+            <p>
+              Match percentages indicate profile alignment,
+              not a guarantee of scholarship approval.
+            </p>
+          </div>
 
-          <h1>Recommended scholarships</h1>
-
-          <p>
-            Match percentages indicate profile alignment,
-            not a guarantee of scholarship approval.
-          </p>
+          <button
+            className="refresh-recommendations"
+            onClick={fetchRecommendations}
+            type="button"
+          >
+            <RefreshCw size={16} />
+            Refresh
+          </button>
         </div>
 
-        {/* Summary */}
-        {!loading && !error && (
-          <div className="recommendation-summary">
-            <p>
-              <strong>{totalRecommendations}</strong>
-              {" "}recommendations found
-            </p>
+        {error && (
+          <p className="recommend-error">{error}</p>
+        )}
 
-            {needsReview > 0 && (
-              <p>
-                <strong>{needsReview}</strong>
-                {" "}require further eligibility review
-              </p>
-            )}
+        {allScholarships.length > 0 ? (
+          <div className="recommended-list">
+
+            {allScholarships.map((scholarship, index) => (
+              <ScholarshipCard
+                key={
+                  scholarship.scholarship_id ??
+                  scholarship.id ??
+                  index
+                }
+                scholarship={scholarship}
+                index={index}
+                needsReview={scholarship.needsReview}
+                onSave={handleSave}
+              />
+            ))}
+
           </div>
-        )}
-
-        {/* Loading */}
-        {loading && (
-          <p>Loading your recommendations...</p>
-        )}
-
-        {/* Error */}
-        {!loading && error && (
+        ) : (
           <div className="no-results">
-            <p>{error}</p>
-
-            <button
-              type="button"
-              onClick={() =>
-                setRefreshKey((key) => key + 1)
-              }
-            >
-              <RefreshCw size={16} />
-              Try again
-            </button>
+            No recommended scholarships found.
           </div>
         )}
 
-        {/* Recommendations */}
-        {!loading && !error && (
-          <section className="recommended-list">
-
-            {scholarships.length > 0 ? (
-              scholarships.map((scholarship, index) => (
-                <ScholarshipCard
-                  key={
-                    scholarship.scholarship_id ||
-                    scholarship.id ||
-                    index
-                  }
-                  scholarship={scholarship}
-                  index={index}
-                />
-              ))
-            ) : (
-              <p className="no-results">
-                No recommendations available yet.
-              </p>
-            )}
-
-          </section>
-        )}
-
-      </main>
+      </div>
     </div>
   );
 }

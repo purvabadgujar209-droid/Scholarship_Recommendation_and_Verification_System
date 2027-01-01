@@ -28,7 +28,7 @@ import Footer from "./components/Footer";
 // Student page components
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
-import Register from "./pages/register";
+import Register from "./pages/Register";
 import ForgotPassword from "./pages/ForgotPassword";
 import Profile from "./pages/Profile";
 import ExploreScholarships from "./pages/ExploreScholarships";
@@ -60,7 +60,6 @@ function Home() {
   );
 }
 
-// Main App
 function App() {
   return (
     <BrowserRouter>
@@ -68,6 +67,7 @@ function App() {
 
         {/* ADMIN PORTAL */}
         <Route element={<AdminLayout />}>
+
           <Route
             path="/admin/dashboard"
             element={<AdminDashboard />}
@@ -88,8 +88,9 @@ function App() {
             element={<ManageStudents />}
           />
 
+          {/* IMPORTED SCHOLARSHIP REVIEW */}
           <Route
-            path="/admin/applications"
+            path="/admin/imports"
             element={<ManageApplications />}
           />
 
@@ -107,6 +108,7 @@ function App() {
             path="/admin/notifications"
             element={<AdminNotifications />}
           />
+
         </Route>
 
         {/* PUBLIC HOME PAGE */}
@@ -126,6 +128,7 @@ function App() {
 
         {/* STUDENT PORTAL */}
         <Route element={<StudentLayout />}>
+
           <Route
             path="/dashboard"
             element={<Dashboard />}
@@ -170,6 +173,7 @@ function App() {
             path="/settings"
             element={<Settings />}
           />
+
         </Route>
 
         {/* 404 PAGE */}
